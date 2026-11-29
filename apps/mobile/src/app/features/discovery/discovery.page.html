@@ -224,7 +224,9 @@
             @if (!hasCustomCover(business)) { <span class="studio-card__caption">Category image</span> }
           </div>
           <div class="studio-card__body">
-            <h3><a [routerLink]="['/businesses', business.id]">{{ business.tradingName }}</a></h3>
+            <h3>
+              <a [routerLink]="['/businesses', business.id]" (click)="openBusiness()">{{ business.tradingName }}</a>
+            </h3>
             <p class="studio-card__location">
               <ion-icon name="location-outline" aria-hidden="true" />{{ business.suburb }} @if (business.distanceKm !==
               null) { · {{ business.distanceKm | number: '1.1-1' }} km away } @else { · Studio or mobile }
@@ -270,7 +272,10 @@
               >
                 {{ isSelected(business.id) ? 'Selected' : '＋ Compare' }}
               </button>
-              <a class="studio-action studio-action--primary" [routerLink]="['/businesses', business.id]"
+              <a
+                class="studio-action studio-action--primary"
+                [routerLink]="['/businesses', business.id]"
+                (click)="openBusiness()"
                 >Book&nbsp; →</a
               >
             </div>
@@ -323,6 +328,7 @@
             fill="outline"
             expand="block"
             [routerLink]="['/businesses', business.id]"
+            (click)="openBusiness()"
             (click)="comparisonOpen.set(false)"
             >View services</ion-button
           >

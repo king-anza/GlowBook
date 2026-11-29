@@ -1,0 +1,27 @@
+using System.ComponentModel.DataAnnotations;
+using GlowBook.Application.Operations;
+using GlowBook.Domain.Operations;
+
+namespace GlowBook.UnitTests;
+
+public sealed class OperationsValidationTests
+{
+    [Fact]
+    public void Safety_reports_require_a_supported_subject_and_useful_detail()
+    {
+        var request = new SafetyCaseRequest("Password", Guid.NewGuid(), SafetyCaseCategory.Other, "Too short");
+        var errors = new List<ValidationResult>();
+
+        Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), errors, true));
+        Assert.True(errors.Count >= 2);
+    }
+
+    [Fact]
+    public void Experience_events_reject_unapproved_event_names()
+    {
+        var request = new ExperienceEventRequest("EmailAddressCaptured", 1);
+        var errors = new List<ValidationResult>();
+
+        Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), errors, true));
+    }
+}

@@ -90,6 +90,12 @@
           }
         </div>
         }
+        <a
+          class="text-link"
+          [routerLink]="['/safety']"
+          [queryParams]="{ subjectType: 'Booking', subjectId: booking.id, category: 'BookingDispute' }"
+          >Report a booking problem</a
+        >
       </article>
       } @empty {
       <app-empty-state

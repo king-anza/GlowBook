@@ -1,5 +1,6 @@
 using GlowBook.Application.Spaces;
 using GlowBook.Domain.Spaces;
+using GlowBook.Domain.Operations;
 using GlowBook.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using System.Linq.Expressions;
@@ -177,6 +178,19 @@ internal sealed class SpaceService(GlowBookDbContext db) : ISpaceService
             await db.WorkspaceOpportunityReports.AnyAsync(x => x.OpportunityId == opportunityId && x.ReporterUserId == userId, ct)) return false;
         db.WorkspaceOpportunityReports.Add(new() { Id = Guid.NewGuid(), OpportunityId = opportunityId, ReporterUserId = userId,
             Reason = request.Reason, Details = request.Details?.Trim() ?? string.Empty, CreatedAtUtc = DateTime.UtcNow });
+        var category = request.Reason switch
+        {
+            OpportunityReportReason.SafetyConcern => SafetyCaseCategory.UnsafeConduct,
+            OpportunityReportReason.Discrimination => SafetyCaseCategory.Discrimination,
+            OpportunityReportReason.Misleading => SafetyCaseCategory.MisleadingContent,
+            OpportunityReportReason.Spam => SafetyCaseCategory.FakeListing,
+            _ => SafetyCaseCategory.Other
+        };
+        var now = DateTime.UtcNow;
+        db.SafetyCases.Add(new SafetyCase { Id = Guid.NewGuid(), ReporterUserId = userId, SubjectType = "WorkspaceOpportunity",
+            SubjectId = opportunityId, Category = category,
+            Priority = category is SafetyCaseCategory.UnsafeConduct or SafetyCaseCategory.Discrimination ? SafetyCasePriority.Critical : SafetyCasePriority.Standard,
+            Details = string.IsNullOrWhiteSpace(request.Details) ? request.Reason.ToString() : request.Details.Trim(), CreatedAtUtc = now, UpdatedAtUtc = now });
         db.AuditLogs.Add(new() { Id = Guid.NewGuid(), ActorUserId = userId, Action = "WorkspaceOpportunityReported",
             SubjectType = "WorkspaceOpportunity", SubjectId = opportunityId, Details = request.Reason.ToString(), OccurredAtUtc = DateTime.UtcNow });
         await db.SaveChangesAsync(ct); return true;

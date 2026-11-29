@@ -1,7 +1,17 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { IonButton, IonContent, IonHeader, IonInput, IonItem, IonTextarea, IonTitle, IonToolbar } from '@ionic/angular';
+import {
+  IonButton,
+  IonCheckbox,
+  IonContent,
+  IonHeader,
+  IonInput,
+  IonItem,
+  IonTextarea,
+  IonTitle,
+  IonToolbar,
+} from '@ionic/angular';
 
 import { environment } from '../../../environments/environment';
 import { ConfirmationService } from '../../core/ui/confirmation.service';
@@ -34,6 +44,7 @@ interface PortfolioImage {
   altText: string;
   displayOrder: number;
   status: string;
+  consentConfirmed: boolean;
 }
 
 @Component({
@@ -51,6 +62,7 @@ interface PortfolioImage {
     IonInput,
     IonTextarea,
     IonButton,
+    IonCheckbox,
     ProfessionalNavComponent,
   ],
 })
@@ -81,6 +93,7 @@ export class ProfilePage {
     imageUrl: ['', [Validators.required, Validators.pattern(/^https:\/\//)]],
     altText: ['', [Validators.required, Validators.maxLength(200)]],
     displayOrder: [0, [Validators.required, Validators.min(0), Validators.max(9)]],
+    consentConfirmed: [false, Validators.requiredTrue],
   });
 
   constructor() {
@@ -189,7 +202,7 @@ export class ProfilePage {
       .post(`${environment.apiUrl}/api/v1/professional/portfolio-images`, this.portfolioForm.getRawValue())
       .subscribe({
         next: () => {
-          this.portfolioForm.reset({ displayOrder: 0 });
+          this.portfolioForm.reset({ displayOrder: 0, consentConfirmed: false });
           this.message.set('Portfolio image added.');
           this.loadPortfolio();
         },
@@ -212,6 +225,17 @@ export class ProfilePage {
       },
       error: () => this.message.set('The portfolio image could not be removed.'),
     });
+  }
+  confirmPortfolioConsent(image: PortfolioImage): void {
+    this.http
+      .post(`${environment.apiUrl}/api/v1/professional/portfolio-images/${image.id}/confirm-consent`, {})
+      .subscribe({
+        next: () => {
+          this.message.set('Image consent confirmed.');
+          this.loadPortfolio();
+        },
+        error: () => this.message.set('Image consent could not be confirmed.'),
+      });
   }
   private loadPortfolio(): void {
     this.http

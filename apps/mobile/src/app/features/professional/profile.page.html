@@ -86,6 +86,11 @@
           ><ion-input type="number" label="Position (0–9)" labelPlacement="stacked" formControlName="displayOrder"
         /></ion-item>
       </div>
+      <ion-item class="field">
+        <ion-checkbox formControlName="consentConfirmed" justify="space-between"
+          >I confirm everyone identifiable in this image consented to publication.</ion-checkbox
+        >
+      </ion-item>
       <ion-button type="submit">Add image</ion-button>
     </form>
     <div class="portfolio-grid" style="margin-top: 14px">
@@ -94,7 +99,11 @@
         <img [src]="image.imageUrl" [alt]="image.altText" loading="lazy" />
         <div class="portfolio-item__body">
           <span class="status-badge" [attr.data-status]="image.status">{{ image.status }}</span>
+          <p>{{ image.consentConfirmed ? 'Publication consent confirmed' : 'Consent confirmation required' }}</p>
           <p>Position {{ image.displayOrder }}</p>
+          @if (!image.consentConfirmed) {
+          <ion-button size="small" fill="outline" (click)="confirmPortfolioConsent(image)">Confirm consent</ion-button>
+          }
           <ion-button size="small" fill="outline" color="danger" (click)="deletePortfolioImage(image)"
             >Remove image</ion-button
           >

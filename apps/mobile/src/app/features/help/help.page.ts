@@ -88,6 +88,17 @@ export class HelpPage {
         'Bookings, cancellations and other changes are never queued or repeated automatically. Reconnect and submit once.',
       ],
     },
+    {
+      id: 'safety',
+      topic: 'safety',
+      title: 'Report, block and follow a safety concern',
+      summary: 'Submit a concern without exposing sensitive information and see its enforcement status.',
+      steps: [
+        'Use Report listing on a studio, Report a booking problem, or the Safety centre.',
+        'Blocked businesses are hidden from your discovery results and can be unblocked later.',
+        'Reports show submitted, under-review, actioned or dismissed status with the reason when available.',
+      ],
+    },
   ];
   readonly filtered = computed(() => {
     const term = this.query().trim().toLowerCase();

@@ -38,6 +38,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/help/help.page').then((m) => m.HelpPage),
   },
   {
+    path: 'safety',
+    loadComponent: () => import('./features/safety/safety.page').then((m) => m.SafetyPage),
+  },
+  {
     path: 'spaces',
     loadComponent: () => import('./features/spaces/spaces.page').then((m) => m.SpacesPage),
   },

@@ -444,9 +444,13 @@ test('saves a reusable profile and explains professional space matches', async (
   await page.getByLabel('Skills (separate with commas)').fill('Braiding, hair styling');
   await page.getByLabel('Availability').fill('Weekdays');
   await page.getByLabel('Preferred cities (comma-separated)').fill('Gqeberha');
-  await page.getByRole('button', { name: 'Save application profile' }).click();
+  const saveApplicationProfile = page.getByRole('button', { name: 'Save application profile' });
+  await saveApplicationProfile.focus();
+  await saveApplicationProfile.press('Enter');
   await expect(page.getByText('Contact details stay private until an application is accepted.')).toBeVisible();
-  await page.getByRole('button', { name: 'Matches for me' }).click();
+  const matchesForMe = page.getByRole('button', { name: 'Matches for me' });
+  await matchesForMe.focus();
+  await matchesForMe.press('Enter');
   await expect(page.getByRole('heading', { name: 'Matched styling chair' })).toBeVisible();
   await expect(page.getByText('85% profile match')).toBeVisible();
   await expect(page.getByText('1 requested skill match')).toBeVisible();
@@ -893,7 +897,7 @@ test('confirms, completes, cancels, and reviews bookings', async ({ page }) => {
   await expect(customerPage.getByText('Thank you for your review.')).toBeVisible();
 });
 
-test('administrator reviews a pending professional from the operations centre', async ({ page }) => {
+test('administrator prioritises safety cases and sees aggregate experience analytics', async ({ page }) => {
   const payload = Buffer.from(JSON.stringify({ role: 'Admin' })).toString('base64url');
   const accessToken = `header.${payload}.signature`;
   await page.route('**/api/v1/auth/login', (route) =>
@@ -926,6 +930,43 @@ test('administrator reviews a pending professional from the operations centre', 
   await page.route('**/api/v1/admin/reviews', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/admin/portfolio-images', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/admin/space-reports', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/v1/admin/safety-cases', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'case-1',
+          subjectType: 'Business',
+          subjectId: 'business-1',
+          subjectLabel: 'Lerato Beauty Studio',
+          category: 'FakeListing',
+          status: 'Submitted',
+          priority: 'High',
+          resolution: 'None',
+          details: 'Please verify that this listing represents an operating studio.',
+          decisionReason: null,
+          createdAtUtc: '2026-11-29T08:00:00Z',
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/v1/admin/experience-analytics?**', (route) =>
+    route.fulfill({
+      json: {
+        periodDays: 30,
+        searches: 20,
+        successfulSearches: 15,
+        searchSuccessPercent: 75,
+        searchAbandonments: 3,
+        bookingStarts: 10,
+        bookingCompletions: 6,
+        bookingConversionPercent: 60,
+        repeatCustomers: 4,
+        onboardingCompletions: 2,
+        retentionDays: 90,
+      },
+    }),
+  );
+  await page.route('**/api/v1/admin/safety-cases/case-1/decision', (route) => route.fulfill({ status: 204 }));
   await page.route('**/api/v1/admin/businesses/business-1/approve', (route) => route.fulfill({ status: 204 }));
   await page.route('**/api/v1/me/data', (route) =>
     route.fulfill({
@@ -954,9 +995,9 @@ test('administrator reviews a pending professional from the operations centre', 
   await page.getByRole('link', { name: 'Account' }).click();
   await page.getByRole('link', { name: 'Open admin centre' }).click();
   await expect(page.getByRole('heading', { name: 'Keep the marketplace trusted.' })).toBeVisible();
-  await expect(page.getByText('Lerato Beauty Studio')).toBeVisible();
-  await page.getByRole('button', { name: 'Approve' }).click();
-  await page.locator('ion-alert').getByRole('button', { name: 'Approve business' }).click();
-  await expect(page.getByText('Lerato Beauty Studio was approved.')).toBeVisible();
-  await expect(page.getByText('No professional applications are awaiting review.')).toBeVisible();
+  await expect(page.getByText('Lerato Beauty Studio').first()).toBeVisible();
+  await expect(page.getByText('75%')).toBeVisible();
+  await page.getByLabel('Required decision reason').fill('Registration and location evidence were verified.');
+  await page.getByRole('button', { name: 'Dismiss' }).click({ force: true });
+  await expect(page.getByText('Safety case updated and added to the audit history.')).toBeVisible();
 });

@@ -1,0 +1,101 @@
+<ion-header
+  ><ion-toolbar><ion-title>Safety centre</ion-title></ion-toolbar></ion-header
+>
+<ion-content>
+  <main class="page-shell">
+    <section class="page-heading">
+      <p class="eyebrow">TRUST &amp; SAFETY</p>
+      <h1>Report a concern and follow the outcome.</h1>
+      <p>
+        Use this form for fake listings, unsafe conduct, image-consent concerns or a booking dispute. For immediate
+        danger, contact local emergency services.
+      </p>
+    </section>
+
+    <form class="surface-card safety-form" [formGroup]="form" (ngSubmit)="submit()">
+      <h2>Submit a report</h2>
+      <div class="form-grid form-grid--two">
+        <ion-item class="field"
+          ><ion-select label="What does this concern?" labelPlacement="stacked" formControlName="subjectType"
+            ><ion-select-option value="Business">Business listing</ion-select-option
+            ><ion-select-option value="Booking">Booking</ion-select-option
+            ><ion-select-option value="PortfolioImage">Portfolio image</ion-select-option
+            ><ion-select-option value="WorkspaceOpportunity">Glow Spaces listing</ion-select-option
+            ><ion-select-option value="Review">Review</ion-select-option></ion-select
+          ></ion-item
+        >
+        <ion-item class="field"
+          ><ion-input label="Reference ID" labelPlacement="stacked" formControlName="subjectId"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-select label="Reason" labelPlacement="stacked" formControlName="category"
+            ><ion-select-option value="FakeListing">Possible fake listing</ion-select-option
+            ><ion-select-option value="UnsafeConduct">Unsafe conduct</ion-select-option
+            ><ion-select-option value="Harassment">Harassment</ion-select-option
+            ><ion-select-option value="Discrimination">Discrimination</ion-select-option
+            ><ion-select-option value="MisleadingContent">Misleading content</ion-select-option
+            ><ion-select-option value="ImageConsent">Image consent</ion-select-option
+            ><ion-select-option value="BookingDispute">Booking dispute</ion-select-option
+            ><ion-select-option value="Other">Other</ion-select-option></ion-select
+          ></ion-item
+        >
+      </div>
+      <ion-item class="field"
+        ><ion-textarea
+          label="What happened?"
+          labelPlacement="stacked"
+          formControlName="details"
+          maxlength="1500"
+          autoGrow="true"
+      /></ion-item>
+      <p class="form-guidance">
+        Do not include passwords, reset codes, payment-card details or unnecessary medical information.
+      </p>
+      <ion-button type="submit" [disabled]="submitting()"
+        >{{ submitting() ? 'Submitting…' : 'Submit report' }}</ion-button
+      >
+    </form>
+
+    <section aria-labelledby="cases-title">
+      <h2 id="cases-title" class="section-title">Your reports</h2>
+      <div class="card-grid">
+        @for (item of cases(); track item.id) {
+        <article class="surface-card safety-case">
+          <div class="admin-row__top">
+            <div>
+              <p class="eyebrow">{{ item.category }}</p>
+              <h3>{{ item.subjectLabel }}</h3>
+            </div>
+            <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
+          </div>
+          <p>{{ item.details }}</p>
+          <p class="section-copy">Submitted {{ item.createdAtUtc | date: 'medium' }} · Priority {{ item.priority }}</p>
+          @if (item.decisionReason) {
+          <p><strong>Outcome:</strong> {{ item.decisionReason }}</p>
+          }
+        </article>
+        } @empty {
+        <div class="empty-state">You have no safety reports.</div>
+        }
+      </div>
+    </section>
+
+    @if (blockedBusinesses().length) {
+    <section aria-labelledby="blocks-title">
+      <h2 id="blocks-title" class="section-title">Blocked businesses</h2>
+      <div class="surface-card admin-list">
+        @for (id of blockedBusinesses(); track id) {
+        <div class="admin-row">
+          <code>{{ id }}</code><ion-button size="small" fill="outline" (click)="unblock(id)">Unblock</ion-button>
+        </div>
+        }
+      </div>
+    </section>
+    } @if (message()) {
+    <p class="notice notice--success" role="status">{{ message() }}</p>
+    } @if (error()) {
+    <p class="notice notice--error" role="alert">{{ error() }}</p>
+    }
+    <p><a routerLink="/help">Read help and support guidance</a></p>
+  </main>
+</ion-content>

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace GlowBook.Domain.Operations;
 
 public enum NotificationStatus { Pending, Sent, Failed }
@@ -52,5 +54,47 @@ public sealed class AuditLog
     public string SubjectType { get; set; } = string.Empty;
     public Guid SubjectId { get; set; }
     public string? Details { get; set; }
+    public DateTime OccurredAtUtc { get; set; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SafetyCaseStatus>))]
+public enum SafetyCaseStatus { Submitted, UnderReview, Actioned, Dismissed }
+[JsonConverter(typeof(JsonStringEnumConverter<SafetyCasePriority>))]
+public enum SafetyCasePriority { Standard, High, Critical }
+[JsonConverter(typeof(JsonStringEnumConverter<SafetyCaseCategory>))]
+public enum SafetyCaseCategory { FakeListing, UnsafeConduct, Harassment, Discrimination, MisleadingContent, ImageConsent, BookingDispute, Other }
+[JsonConverter(typeof(JsonStringEnumConverter<SafetyResolution>))]
+public enum SafetyResolution { None, NoBreachFound, WarningIssued, ContentRemoved, BusinessSuspended, ReferredForFollowUp }
+
+public sealed class SafetyCase
+{
+    public Guid Id { get; set; }
+    public Guid ReporterUserId { get; set; }
+    public string SubjectType { get; set; } = string.Empty;
+    public Guid SubjectId { get; set; }
+    public SafetyCaseCategory Category { get; set; }
+    public SafetyCaseStatus Status { get; set; } = SafetyCaseStatus.Submitted;
+    public SafetyCasePriority Priority { get; set; } = SafetyCasePriority.Standard;
+    public SafetyResolution Resolution { get; set; }
+    public string Details { get; set; } = string.Empty;
+    public string? DecisionReason { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime UpdatedAtUtc { get; set; }
+    public DateTime? ResolvedAtUtc { get; set; }
+}
+
+public sealed class UserBlock
+{
+    public Guid UserId { get; set; }
+    public string SubjectType { get; set; } = string.Empty;
+    public Guid SubjectId { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+}
+
+public sealed class ExperienceEvent
+{
+    public Guid Id { get; set; }
+    public string EventType { get; set; } = string.Empty;
+    public int Value { get; set; }
     public DateTime OccurredAtUtc { get; set; }
 }

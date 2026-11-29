@@ -41,6 +41,139 @@
       <article class="admin-stat"><strong>{{ audits().length }}</strong><span>Audit events</span></article>
     </section>
 
+    <section class="admin-tools" aria-label="Admin filters">
+      <ion-item class="field"
+        ><ion-input
+          label="Search queues"
+          labelPlacement="stacked"
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+          placeholder="Business, category or case detail"
+      /></ion-item>
+      <ion-item class="field"
+        ><ion-select
+          label="Safety case status"
+          labelPlacement="stacked"
+          [ngModel]="caseStatus()"
+          (ngModelChange)="caseStatus.set($event)"
+          ><ion-select-option value="Open">Open</ion-select-option
+          ><ion-select-option value="UnderReview">Under review</ion-select-option
+          ><ion-select-option value="Actioned">Actioned</ion-select-option
+          ><ion-select-option value="Dismissed">Dismissed</ion-select-option
+          ><ion-select-option value="All">All</ion-select-option></ion-select
+        ></ion-item
+      >
+    </section>
+
+    <h2 class="section-title">Prioritised trust &amp; safety queue</h2>
+    <p class="section-copy">
+      Critical and high-priority reports appear first. Every decision requires a reason and creates an audit event.
+    </p>
+    <section class="card-grid">
+      @for (item of filteredSafetyCases(); track item.id) {
+      <article class="surface-card priority-card" [attr.data-priority]="item.priority">
+        <div class="admin-row__top">
+          <div>
+            <p class="eyebrow">{{ item.priority }} PRIORITY · {{ item.category }}</p>
+            <h3>{{ item.subjectLabel }}</h3>
+          </div>
+          <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
+        </div>
+        <p>{{ item.details }}</p>
+        <p class="section-copy">{{ item.subjectType }} · {{ item.createdAtUtc | date: 'medium' }}</p>
+        @if (item.decisionReason) {
+        <p><strong>Latest decision:</strong> {{ item.decisionReason }}</p>
+        }
+        <ion-item class="field"
+          ><ion-textarea
+            label="Required decision reason"
+            labelPlacement="stacked"
+            maxlength="1000"
+            [(ngModel)]="decisionReasons[item.id]"
+        /></ion-item>
+        <div class="action-row">
+          @if (item.status === 'Submitted') {
+          <ion-button
+            size="small"
+            fill="outline"
+            [disabled]="busyId() === item.id"
+            (click)="reviewSafetyCase(item, 'UnderReview', 'None')"
+            >Start review</ion-button
+          >
+          } @if (item.subjectType === 'Business') {
+          <ion-button
+            size="small"
+            color="danger"
+            [disabled]="busyId() === item.id"
+            (click)="reviewSafetyCase(item, 'Actioned', 'BusinessSuspended')"
+            >Suspend business</ion-button
+          >
+          } @if (item.subjectType === 'PortfolioImage') {
+          <ion-button
+            size="small"
+            color="danger"
+            [disabled]="busyId() === item.id"
+            (click)="reviewSafetyCase(item, 'Actioned', 'ContentRemoved')"
+            >Remove image</ion-button
+          >
+          }
+          <ion-button
+            size="small"
+            fill="outline"
+            [disabled]="busyId() === item.id"
+            (click)="reviewSafetyCase(item, 'Actioned', 'ReferredForFollowUp')"
+            >Refer for follow-up</ion-button
+          >
+          <ion-button
+            size="small"
+            fill="clear"
+            [disabled]="busyId() === item.id"
+            (click)="reviewSafetyCase(item, 'Dismissed', 'NoBreachFound')"
+            >Dismiss</ion-button
+          >
+          <ion-button size="small" fill="clear" (click)="loadHistory(item)">View entity history</ion-button>
+        </div>
+      </article>
+      } @empty {
+      <div class="empty-state">No safety cases match these filters.</div>
+      }
+    </section>
+    @if (historyTitle()) {
+    <section class="surface-card history-panel" aria-live="polite">
+      <h2>{{ historyTitle() }}</h2>
+      @for (event of entityHistory(); track event.id) {
+      <article class="admin-row">
+        <strong>{{ event.action }}</strong><span>{{ event.occurredAtUtc | date: 'medium' }}</span>
+        <p>{{ event.details || 'No additional detail.' }}</p>
+      </article>
+      } @empty {
+      <p>No audit history is available for this entity.</p>
+      }
+    </section>
+    } @if (analytics(); as insight) {
+    <h2 class="section-title">Experience analytics · last {{ insight.periodDays }} days</h2>
+    <p class="section-copy">
+      Aggregate events contain no search text, location coordinates, IP addresses or persistent device identifiers and
+      expire after {{ insight.retentionDays }} days.
+    </p>
+    <section class="admin-stats" aria-label="Experience analytics">
+      <article class="admin-stat">
+        <strong>{{ insight.searchSuccessPercent }}%</strong
+        ><span>Search success · {{ insight.searches }} searches</span>
+      </article>
+      <article class="admin-stat">
+        <strong>{{ insight.searchAbandonments }}</strong><span>Search abandonments</span>
+      </article>
+      <article class="admin-stat">
+        <strong>{{ insight.bookingConversionPercent }}%</strong><span>Booking conversion</span>
+      </article>
+      <article class="admin-stat"><strong>{{ insight.repeatCustomers }}</strong><span>Repeat customers</span></article>
+      <article class="admin-stat">
+        <strong>{{ insight.onboardingCompletions }}</strong><span>Onboarding submissions</span>
+      </article>
+    </section>
+    }
+
     <section class="surface-card">
       <h2 class="section-title" style="margin-top: 0">Demonstration marketplace</h2>
       <p class="section-copy">
@@ -55,7 +188,7 @@
     <h2 class="section-title">Professional approvals</h2>
     <p class="section-copy">Only approved businesses appear in customer discovery.</p>
     <section class="card-grid">
-      @for (business of pendingBusinesses(); track business.id) {
+      @for (business of filteredPendingBusinesses(); track business.id) {
       <article class="surface-card">
         <div class="admin-row__top">
           <div>
@@ -69,7 +202,7 @@
         <div class="chip-row"><span class="chip">{{ business.staff.length }} staff</span></div>
         <ion-item class="field">
           <ion-input
-            label="Reason required if rejecting"
+            label="Decision reason (required)"
             labelPlacement="stacked"
             maxlength="1000"
             [(ngModel)]="rejectionReasons[business.id]"
@@ -87,6 +220,12 @@
             (click)="reject(business)"
             >Reject</ion-button
           >
+          <ion-button
+            size="small"
+            fill="clear"
+            (click)="loadEntityHistory('Business', business.id, business.tradingName)"
+            >View history</ion-button
+          >
         </div>
       </article>
       } @empty {
@@ -97,7 +236,7 @@
     <h2 class="section-title">Live business management</h2>
     <p class="section-copy">Suspend a visible business with a reason, or reactivate one that has been suspended.</p>
     <section class="card-grid">
-      @for (business of managedBusinesses(); track business.id) {
+      @for (business of filteredManagedBusinesses(); track business.id) {
       <article class="surface-card">
         <div class="admin-row__top">
           <div>
@@ -132,6 +271,12 @@
             (click)="toggleDemoStatus(business)"
             >{{ business.isDemo ? 'Mark as real salon' : 'Mark as demo salon' }}</ion-button
           >
+          <ion-button
+            size="small"
+            fill="clear"
+            (click)="loadEntityHistory('Business', business.id, business.tradingName)"
+            >View history</ion-button
+          >
         </div>
       </article>
       } @empty {
@@ -141,7 +286,7 @@
 
     <h2 class="section-title">Support users</h2>
     <section class="surface-card admin-list">
-      @for (user of users(); track user.id) {
+      @for (user of filteredUsers(); track user.id) {
       <article class="admin-row">
         <div class="admin-row__top">
           <h3>{{ user.displayName || 'Unnamed user' }}</h3>
@@ -162,7 +307,7 @@
 
     <h2 class="section-title">Booking oversight</h2>
     <section class="card-grid">
-      @for (booking of bookings(); track booking.id) {
+      @for (booking of filteredBookings(); track booking.id) {
       <article class="surface-card booking-card">
         <div class="booking-card__top">
           <div>
@@ -180,7 +325,7 @@
 
     <h2 class="section-title">Review moderation</h2>
     <section class="card-grid">
-      @for (review of reviews(); track review.id) {
+      @for (review of filteredReviews(); track review.id) {
       <article class="surface-card">
         <div class="admin-row__top">
           <h3>{{ review.businessName }}</h3>
@@ -199,12 +344,15 @@
 
     <h2 class="section-title">Portfolio moderation</h2>
     <section class="portfolio-grid">
-      @for (image of portfolioImages(); track image.id) {
+      @for (image of filteredPortfolioImages(); track image.id) {
       <article class="portfolio-item">
         <img [src]="image.imageUrl" [alt]="image.altText" />
         <div class="portfolio-item__body">
           <strong>{{ image.businessName }}</strong>
           <p class="section-copy">{{ image.altText }}</p>
+          <span class="status-badge" [attr.data-status]="image.consentConfirmed ? 'Confirmed' : 'NeedsReview'"
+            >{{ image.consentConfirmed ? 'Consent confirmed' : 'Consent not confirmed' }}</span
+          >
           <ion-button size="small" fill="outline" (click)="moderateImage(image)"
             >{{ image.status === 'Hidden' ? 'Restore image' : 'Hide image' }}</ion-button
           >
@@ -217,7 +365,7 @@
 
     <h2 class="section-title">Glow Spaces safety reports</h2>
     <section class="card-grid">
-      @for (report of spaceReports(); track report.id) {
+      @for (report of filteredSpaceReports(); track report.id) {
       <article class="surface-card">
         <div class="admin-row__top">
           <h3>{{ report.opportunityTitle }}</h3>
@@ -233,7 +381,7 @@
 
     <h2 class="section-title">Security audit activity</h2>
     <section class="surface-card admin-list">
-      @for (audit of audits(); track audit.id) {
+      @for (audit of filteredAudits(); track audit.id) {
       <article class="admin-row">
         <div class="admin-row__top">
           <span class="audit-action">{{ audit.action }}</span><span class="chip">{{ audit.subjectType }}</span>

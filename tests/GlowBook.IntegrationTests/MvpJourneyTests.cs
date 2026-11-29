@@ -62,7 +62,7 @@ public sealed class MvpJourneyTests
         await SuccessAsync(Task.FromResult(assignedWorkspaceResponse));
         var assignedWorkspace = await assignedWorkspaceResponse.Content.ReadFromJsonAsync<StaffDto>();
         Assert.Equal("Chair 1", assignedWorkspace!.WorkspaceName);
-        var portfolioImage = await PostAsync<PortfolioImageDto>(client, "/api/v1/professional/portfolio-images", new { imageUrl = "https://example.test/portfolio.jpg", altText = "Finished silk press hairstyle", displayOrder = 0 });
+        var portfolioImage = await PostAsync<PortfolioImageDto>(client, "/api/v1/professional/portfolio-images", new { imageUrl = "https://example.test/portfolio.jpg", altText = "Finished silk press hairstyle", displayOrder = 0, consentConfirmed = true });
         var categoryId = Guid.Parse("44444444-4444-4444-4444-000000000001");
         var service = await PostAsync<ServiceDto>(client, "/api/v1/professional/services", new { categoryId, name = "Silk press", description = "Wash and style", concurrencyToken = (Guid?)null });
         var offering = await PostAsync<OfferingDto>(client, $"/api/v1/professional/services/{service.Id}/offerings", new { staffMemberId = staffId, price = 250m, durationMinutes = 30, bufferMinutes = 0, concurrencyToken = (Guid?)null });
@@ -77,6 +77,39 @@ public sealed class MvpJourneyTests
 
         Authorize(client, adminToken);
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/businesses/{business.Id}/approve", new { }));
+
+        Authorize(client, customerToken);
+        await SuccessAsync(client.PutAsJsonAsync($"/api/v1/safety/blocks/businesses/{business.Id}", new { }));
+        var blockedBusinesses = await client.GetFromJsonAsync<List<Guid>>("/api/v1/safety/blocks/businesses");
+        Assert.Contains(business.Id, blockedBusinesses!);
+        var safetyCase = await PostAsync<SafetyCaseDto>(client, "/api/v1/safety/cases", new
+        {
+            subjectType = "Business", subjectId = business.Id, category = "FakeListing",
+            details = "Please verify that this business listing represents a real operating studio."
+        });
+        Assert.Equal(GlowBook.Domain.Operations.SafetyCasePriority.High, safetyCase.Priority);
+        var ownCases = await client.GetFromJsonAsync<List<SafetyCaseDto>>("/api/v1/safety/cases");
+        Assert.Equal(GlowBook.Domain.Operations.SafetyCaseStatus.Submitted, Assert.Single(ownCases!).Status);
+        await SuccessAsync(Task.FromResult(await client.DeleteAsync($"/api/v1/safety/blocks/businesses/{business.Id}")));
+
+        client.DefaultRequestHeaders.Authorization = null;
+        await SuccessAsync(client.PostAsJsonAsync("/api/v1/experience-events", new { eventType = "SearchPerformed", value = 1 }));
+        await SuccessAsync(client.PostAsJsonAsync("/api/v1/experience-events", new { eventType = "SearchSucceeded", value = 1 }));
+
+        Authorize(client, intruderToken);
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/admin/safety-cases")).StatusCode);
+
+        Authorize(client, adminToken);
+        var safetyCases = await client.GetFromJsonAsync<List<SafetyCaseDto>>("/api/v1/admin/safety-cases?status=Submitted");
+        Assert.Equal(safetyCase.Id, Assert.Single(safetyCases!).Id);
+        await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/safety-cases/{safetyCase.Id}/decision", new
+        {
+            status = "Dismissed", resolution = "NoBreachFound", reason = "The registration and studio details were verified."
+        }));
+        var safetyHistory = await client.GetFromJsonAsync<List<AuditLogDto>>($"/api/v1/admin/entity-history/Business/{business.Id}");
+        Assert.Contains(safetyHistory!, x => x.Action == "SafetyEnforcementUpdated");
+        var experience = await client.GetFromJsonAsync<ExperienceAnalyticsDto>("/api/v1/admin/experience-analytics?periodDays=30");
+        Assert.Equal(100m, experience!.SearchSuccessPercent);
 
         Authorize(client, professionalToken);
         var opportunity = await PostAsync<OpportunityDto>(client, "/api/v1/professional/spaces", new

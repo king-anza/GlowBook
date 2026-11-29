@@ -1,5 +1,6 @@
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import type { OnDestroy } from '@angular/core';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -17,6 +18,8 @@ import {
 } from '@ionic/angular';
 
 import { environment } from '../../../environments/environment';
+import { ExperienceAnalyticsService } from '../../core/analytics/experience-analytics.service';
+import { AuthService } from '../../core/auth/auth.service';
 import { EmptyStateComponent } from '../../core/ui/empty-state.component';
 import { FeedbackBannerComponent } from '../../core/ui/feedback-banner.component';
 
@@ -70,10 +73,15 @@ interface Category {
     FeedbackBannerComponent,
   ],
 })
-export class DiscoveryPage {
+export class DiscoveryPage implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly analytics = inject(ExperienceAnalyticsService);
+  private readonly auth = inject(AuthService);
+  private readonly blockedBusinessIds = signal<ReadonlySet<string>>(new Set());
+  private searchRecorded = false;
+  private openedBusiness = false;
   readonly selected = signal<BusinessSummary[]>([]);
   readonly comparisonOpen = signal(false);
   readonly businesses = signal<BusinessSummary[]>([]);
@@ -102,7 +110,18 @@ export class DiscoveryPage {
     this.http
       .get<Category[]>(`${environment.apiUrl}/api/v1/categories`)
       .subscribe((items) => this.categories.set(items));
-    this.load(this.currentPage());
+    if (this.auth.isAuthenticated()) {
+      this.http.get<string[]>(`${environment.apiUrl}/api/v1/safety/blocks/businesses`).subscribe({
+        next: (ids) => {
+          this.blockedBusinessIds.set(new Set(ids));
+          this.load(this.currentPage());
+        },
+        error: () => this.load(this.currentPage()),
+      });
+    } else this.load(this.currentPage());
+  }
+  ngOnDestroy(): void {
+    if (this.searchRecorded && !this.openedBusiness) this.analytics.record('SearchAbandoned');
   }
   load(page = 1): void {
     this.loading.set(true);
@@ -128,9 +147,12 @@ export class DiscoveryPage {
     this.persistFilters(page);
     this.http.get<Page>(`${environment.apiUrl}/api/v1/businesses`, { params }).subscribe({
       next: (result) => {
-        this.businesses.set(result.items);
+        this.businesses.set(result.items.filter((item) => !this.blockedBusinessIds().has(item.id)));
         this.currentPage.set(result.page);
         this.totalCount.set(result.totalCount);
+        this.analytics.record('SearchPerformed');
+        this.analytics.record(result.totalCount > 0 ? 'SearchSucceeded' : 'SearchNoResults', result.totalCount);
+        this.searchRecorded = true;
         this.loading.set(false);
       },
       error: () => {
@@ -138,6 +160,10 @@ export class DiscoveryPage {
         this.loading.set(false);
       },
     });
+  }
+
+  openBusiness(): void {
+    this.openedBusiness = true;
   }
 
   clearSearch(): void {

@@ -38,6 +38,22 @@
           ><a href="#visit">Visit</a>
           <a routerLink="/help" [queryParams]="{ topic: 'salons' }">Profile help</a>
         </nav>
+        @if (isAuthenticated()) {
+        <div class="action-row" aria-label="Safety actions">
+          <ion-button
+            size="small"
+            fill="outline"
+            [routerLink]="['/safety']"
+            [queryParams]="{ subjectType: 'Business', subjectId: businessId, category: 'FakeListing' }"
+            >Report listing</ion-button
+          >
+          <ion-button size="small" fill="clear" color="danger" (click)="toggleBlock()"
+            >{{ blocked() ? 'Unblock business' : 'Block business' }}</ion-button
+          >
+        </div>
+        } @if (safetyMessage()) {
+        <p class="notice" role="status">{{ safetyMessage() }}</p>
+        }
       </div>
     </section>
 

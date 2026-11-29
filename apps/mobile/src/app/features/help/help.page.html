@@ -18,7 +18,8 @@
     </section>
     <nav class="topic-row" aria-label="Help topics">
       @for (topic of [['all','All'],['bookings','Bookings'],['salons','Salons'],['spaces','Glow
-      Spaces'],['professional','Studio'],['account','Account'],['connection','Connection']]; track topic[0]) {
+      Spaces'],['professional','Studio'],['account','Account'],['connection','Connection'],['safety','Safety']]; track
+      topic[0]) {
       <button
         type="button"
         [class.active]="selectedTopic() === topic[0]"
@@ -42,7 +43,8 @@
         'spaces') {<a routerLink="/spaces">Open Glow Spaces</a>} @if (article.topic === 'professional') {<a
           routerLink="/professional/onboarding"
           >Open studio setup</a
-        >} @if (article.topic === 'account') {<a routerLink="/auth/recovery">Open account help</a>}
+        >} @if (article.topic === 'account') {<a routerLink="/auth/recovery">Open account help</a>} @if (article.topic
+        === 'safety') {<a routerLink="/safety">Open Safety centre</a>}
       </details>
       } @empty {
       <div class="surface-card empty-help">

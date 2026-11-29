@@ -195,6 +195,7 @@ professional.MapPatch("/staff/{staffId:guid}", async (Guid staffId, StaffRequest
 professional.MapPost("/portfolio-images", async (PortfolioImageRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.AddPortfolioImageAsync(UserId(user), request, ct) is { } image ? Results.Ok(image) : Results.BadRequest()).AddEndpointFilter<ValidationFilter<PortfolioImageRequest>>();
 professional.MapGet("/portfolio-images", (ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => service.PortfolioImagesAsync(UserId(user), ct));
 professional.MapDelete("/portfolio-images/{id:guid}", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.DeletePortfolioImageAsync(UserId(user), id, ct) ? Results.NoContent() : Results.NotFound());
+professional.MapPost("/portfolio-images/{id:guid}/confirm-consent", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ConfirmPortfolioImageConsentAsync(UserId(user), id, ct) ? Results.NoContent() : Results.NotFound());
 
 app.MapGet("/api/v1/categories", (ICatalogueService service, CancellationToken ct) => service.CategoriesAsync(ct));
 professional.MapGet("/services", (ClaimsPrincipal user, ICatalogueService service, CancellationToken ct) => service.ServicesAsync(UserId(user), ct));
@@ -264,10 +265,27 @@ notifications.MapPut("/preferences", (UpdateNotificationPreferenceRequest reques
 notifications.MapPost("/devices", (RegisterPushDeviceRequest request, ClaimsPrincipal user, INotificationService service, CancellationToken ct) => service.RegisterDeviceAsync(UserId(user), request, ct)).AddEndpointFilter<ValidationFilter<RegisterPushDeviceRequest>>();
 notifications.MapDelete("/devices/{id:guid}", async (Guid id, ClaimsPrincipal user, INotificationService service, CancellationToken ct) => await service.RevokeDeviceAsync(UserId(user), id, ct) ? Results.NoContent() : Results.NotFound());
 
+app.MapPost("/api/v1/experience-events", async (ExperienceEventRequest request, IOperationsService service, CancellationToken ct) =>
+{
+    await service.RecordExperienceAsync(request, ct);
+    return Results.Accepted();
+}).AddEndpointFilter<ValidationFilter<ExperienceEventRequest>>().RequireRateLimiting("auth");
+
+var safety = app.MapGroup("/api/v1/safety").RequireAuthorization();
+safety.MapPost("/cases", async (SafetyCaseRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.CreateSafetyCaseAsync(UserId(user), request, ct) is { } item ? Results.Accepted(value: item) : Results.Conflict())
+    .AddEndpointFilter<ValidationFilter<SafetyCaseRequest>>();
+safety.MapGet("/cases", (ClaimsPrincipal user, IOperationsService service, CancellationToken ct) => service.OwnSafetyCasesAsync(UserId(user), ct));
+safety.MapGet("/blocks/businesses", (ClaimsPrincipal user, IOperationsService service, CancellationToken ct) => service.BlockedBusinessesAsync(UserId(user), ct));
+safety.MapPut("/blocks/businesses/{id:guid}", async (Guid id, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.BlockBusinessAsync(UserId(user), id, ct) ? Results.NoContent() : Results.NotFound());
+safety.MapDelete("/blocks/businesses/{id:guid}", async (Guid id, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.UnblockBusinessAsync(UserId(user), id, ct) ? Results.NoContent() : Results.NotFound());
+
 var admin = app.MapGroup("/api/v1/admin").RequireAuthorization(policy => policy.RequireRole("Admin"));
 admin.MapGet("/businesses/pending", (IProfessionalService service, CancellationToken ct) => service.PendingAsync(ct));
 admin.MapGet("/businesses", (IProfessionalService service, CancellationToken ct) => service.ManagedAsync(ct));
-admin.MapPost("/businesses/{id:guid}/approve", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.Approved, null, ct) ? Results.NoContent() : Results.NotFound());
+admin.MapPost("/businesses/{id:guid}/approve", async (Guid id, BusinessReviewRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.Approved, request.Reason, ct) ? Results.NoContent() : Results.NotFound());
 admin.MapPost("/businesses/{id:guid}/reject", async (Guid id, BusinessReviewRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.Rejected, request.Reason, ct) ? Results.NoContent() : Results.NotFound());
 admin.MapPost("/businesses/{id:guid}/suspend", async (Guid id, BusinessReviewRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.Suspended, request.Reason, ct) ? Results.NoContent() : Results.NotFound());
 admin.MapPost("/businesses/{id:guid}/reactivate", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.Approved, null, ct) ? Results.NoContent() : Results.NotFound());
@@ -290,6 +308,12 @@ admin.MapGet("/space-reports", (ISpaceService service, CancellationToken ct) => 
 admin.MapPost("/portfolio-images/{id:guid}/hide", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ModeratePortfolioImageAsync(UserId(user), id, true, ct) ? Results.NoContent() : Results.NotFound());
 admin.MapPost("/portfolio-images/{id:guid}/restore", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ModeratePortfolioImageAsync(UserId(user), id, false, ct) ? Results.NoContent() : Results.NotFound());
 admin.MapGet("/portfolio-images", (IProfessionalService service, CancellationToken ct) => service.PortfolioModerationAsync(ct));
+admin.MapGet("/safety-cases", (string? search, string? status, IOperationsService service, CancellationToken ct) => service.SafetyCasesAsync(search, status, ct));
+admin.MapPost("/safety-cases/{id:guid}/decision", async (Guid id, SafetyCaseDecisionRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.ReviewSafetyCaseAsync(UserId(user), id, request, ct) ? Results.NoContent() : Results.BadRequest())
+    .AddEndpointFilter<ValidationFilter<SafetyCaseDecisionRequest>>();
+admin.MapGet("/entity-history/{subjectType}/{subjectId:guid}", (string subjectType, Guid subjectId, IOperationsService service, CancellationToken ct) => service.EntityHistoryAsync(subjectType, subjectId, ct));
+admin.MapGet("/experience-analytics", (int? periodDays, IOperationsService service, CancellationToken ct) => service.ExperienceAnalyticsAsync(periodDays ?? 30, ct));
 
 static async Task<IResult> Register(RegisterRequest request, string role, IIdentityService identity, CancellationToken cancellationToken)
 {

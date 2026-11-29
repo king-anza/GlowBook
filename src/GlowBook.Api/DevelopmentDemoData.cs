@@ -64,11 +64,12 @@ internal static class DemoDataSeeder
                 existingOffering.UpdatedAtUtc = now;
                 var existingImage = await db.PortfolioImages.SingleOrDefaultAsync(x => x.BusinessId == businessId && x.DisplayOrder == 1, ct);
                 if (existingImage is null)
-                    db.PortfolioImages.Add(new PortfolioImage { Id = Guid.NewGuid(), BusinessId = businessId, ImageUrl = $"assets/glowbook/{studio.Image}", AltText = $"Demo portfolio image for {studio.Name}", DisplayOrder = 1, CreatedAtUtc = now });
+                    db.PortfolioImages.Add(new PortfolioImage { Id = Guid.NewGuid(), BusinessId = businessId, ImageUrl = $"assets/glowbook/{studio.Image}", AltText = $"Demo portfolio image for {studio.Name}", DisplayOrder = 1, ConsentConfirmedAtUtc = now, CreatedAtUtc = now });
                 else
                 {
                     existingImage.ImageUrl = $"assets/glowbook/{studio.Image}";
                     existingImage.AltText = $"Demo portfolio image for {studio.Name}";
+                    existingImage.ConsentConfirmedAtUtc ??= now;
                     existingImage.Status = PortfolioImageStatus.Active;
                 }
                 seeded++;
@@ -84,7 +85,7 @@ internal static class DemoDataSeeder
             var booking = new Booking { Id = Guid.NewGuid(), CustomerUserId = customer.Id, BusinessId = businessId, BusinessLocationId = locationId, StaffMemberId = staffId, ServiceOfferingId = offeringId, StartUtc = now.AddDays(-14 - index), EndUtc = now.AddDays(-14 - index).AddMinutes(studio.Minutes), Status = BookingStatus.Completed, ServiceNameSnapshot = studio.Service, PriceSnapshot = studio.Price, DurationMinutesSnapshot = studio.Minutes, IdempotencyKey = $"demo-completed-{index}", CreatedAtUtc = now.AddDays(-21), CompletedAtUtc = now.AddDays(-14 - index) };
             db.Bookings.Add(booking);
             db.Reviews.Add(new Review { Id = Guid.NewGuid(), BookingId = booking.Id, CustomerUserId = customer.Id, BusinessId = businessId, Rating = index % 2 == 0 ? 5 : 4, Comment = "Beautiful result, welcoming service and an easy booking experience.", CreatedAtUtc = now.AddDays(-10), UpdatedAtUtc = now.AddDays(-10) });
-            db.PortfolioImages.Add(new PortfolioImage { Id = Guid.NewGuid(), BusinessId = businessId, ImageUrl = $"assets/glowbook/{studio.Image}", AltText = $"Demo portfolio image for {studio.Name}", DisplayOrder = 1, CreatedAtUtc = now });
+            db.PortfolioImages.Add(new PortfolioImage { Id = Guid.NewGuid(), BusinessId = businessId, ImageUrl = $"assets/glowbook/{studio.Image}", AltText = $"Demo portfolio image for {studio.Name}", DisplayOrder = 1, ConsentConfirmedAtUtc = now, CreatedAtUtc = now });
             seeded++;
         }
         await db.SaveChangesAsync(ct);

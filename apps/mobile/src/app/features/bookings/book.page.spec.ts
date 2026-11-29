@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 
 import { environment } from '../../../environments/environment';
+import { ExperienceAnalyticsService } from '../../core/analytics/experience-analytics.service';
 import { NetworkStatusService } from '../../core/network/network-status.service';
 
 import { BookPage } from './book.page';
@@ -16,6 +17,7 @@ describe('BookPage', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
+        { provide: ExperienceAnalyticsService, useValue: { record: vi.fn() } },
         {
           provide: ActivatedRoute,
           useValue: {

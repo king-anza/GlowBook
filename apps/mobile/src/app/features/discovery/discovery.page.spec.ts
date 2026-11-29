@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { environment } from '../../../environments/environment';
+import { ExperienceAnalyticsService } from '../../core/analytics/experience-analytics.service';
 
 import { DiscoveryPage } from './discovery.page';
 
@@ -11,7 +12,12 @@ describe('DiscoveryPage', () => {
   it('loads categories and sends the selected discovery filters', async () => {
     await TestBed.configureTestingModule({
       imports: [DiscoveryPage],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ExperienceAnalyticsService, useValue: { record: vi.fn() } },
+      ],
     }).compileComponents();
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(DiscoveryPage);

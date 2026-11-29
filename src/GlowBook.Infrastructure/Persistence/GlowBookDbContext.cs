@@ -33,6 +33,9 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<PushDevice> PushDevices => Set<PushDevice>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<SafetyCase> SafetyCases => Set<SafetyCase>();
+    public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
+    public DbSet<ExperienceEvent> ExperienceEvents => Set<ExperienceEvent>();
     public DbSet<WorkspaceOpportunity> WorkspaceOpportunities => Set<WorkspaceOpportunity>();
     public DbSet<WorkspaceApplication> WorkspaceApplications => Set<WorkspaceApplication>();
     public DbSet<WorkspaceApplicantProfile> WorkspaceApplicantProfiles => Set<WorkspaceApplicantProfile>();
@@ -193,6 +196,33 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
             entity.Property(x => x.Action).HasMaxLength(100).IsRequired(); entity.Property(x => x.SubjectType).HasMaxLength(50).IsRequired(); entity.Property(x => x.Details).HasMaxLength(1000);
             entity.HasIndex(x => new { x.SubjectType, x.SubjectId, x.OccurredAtUtc }); entity.HasIndex(x => x.OccurredAtUtc);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<SafetyCase>(entity =>
+        {
+            entity.Property(x => x.SubjectType).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.Category).HasConversion<string>().HasMaxLength(40);
+            entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
+            entity.Property(x => x.Priority).HasConversion<string>().HasMaxLength(20);
+            entity.Property(x => x.Resolution).HasConversion<string>().HasMaxLength(40);
+            entity.Property(x => x.Details).HasMaxLength(1500).IsRequired();
+            entity.Property(x => x.DecisionReason).HasMaxLength(1000);
+            entity.HasIndex(x => new { x.Status, x.Priority, x.CreatedAtUtc });
+            entity.HasIndex(x => new { x.SubjectType, x.SubjectId, x.CreatedAtUtc });
+            entity.HasIndex(x => new { x.ReporterUserId, x.CreatedAtUtc });
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ReporterUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<UserBlock>(entity =>
+        {
+            entity.HasKey(x => new { x.UserId, x.SubjectType, x.SubjectId });
+            entity.Property(x => x.SubjectType).HasMaxLength(50);
+            entity.HasIndex(x => new { x.UserId, x.CreatedAtUtc });
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<ExperienceEvent>(entity =>
+        {
+            entity.Property(x => x.EventType).HasMaxLength(50).IsRequired();
+            entity.HasIndex(x => new { x.EventType, x.OccurredAtUtc });
+            entity.HasIndex(x => x.OccurredAtUtc);
         });
         builder.Entity<WorkspaceOpportunity>(entity =>
         {

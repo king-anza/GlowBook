@@ -1,8 +1,19 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonButton, IonContent, IonHeader, IonInput, IonItem, IonTitle, IonToolbar } from '@ionic/angular';
+import {
+  IonButton,
+  IonContent,
+  IonHeader,
+  IonInput,
+  IonItem,
+  IonSelect,
+  IonSelectOption,
+  IonTextarea,
+  IonTitle,
+  IonToolbar,
+} from '@ionic/angular';
 
 import { environment } from '../../../environments/environment';
 import { ConfirmationService } from '../../core/ui/confirmation.service';
@@ -58,6 +69,7 @@ interface ModerationImage {
   imageUrl: string;
   altText: string;
   status: string;
+  consentConfirmed: boolean;
   createdAtUtc: string;
 }
 interface SpaceReport {
@@ -68,11 +80,51 @@ interface SpaceReport {
   details: string;
   createdAtUtc: string;
 }
+interface SafetyCase {
+  id: string;
+  subjectType: string;
+  subjectId: string;
+  subjectLabel: string;
+  category: string;
+  status: string;
+  priority: string;
+  resolution: string;
+  details: string;
+  decisionReason: string | null;
+  createdAtUtc: string;
+}
+interface ExperienceAnalytics {
+  periodDays: number;
+  searches: number;
+  successfulSearches: number;
+  searchSuccessPercent: number;
+  searchAbandonments: number;
+  bookingStarts: number;
+  bookingCompletions: number;
+  bookingConversionPercent: number;
+  repeatCustomers: number;
+  onboardingCompletions: number;
+  retentionDays: number;
+}
 
 @Component({
   selector: 'app-admin',
   templateUrl: './admin.page.html',
-  imports: [DatePipe, FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonItem, IonInput],
+  styleUrls: ['./admin.page.scss'],
+  imports: [
+    DatePipe,
+    FormsModule,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonContent,
+    IonButton,
+    IonItem,
+    IonInput,
+    IonSelect,
+    IonSelectOption,
+    IonTextarea,
+  ],
 })
 export class AdminPage {
   private readonly http = inject(HttpClient);
@@ -85,6 +137,12 @@ export class AdminPage {
   readonly reviews = signal<ModerationReview[]>([]);
   readonly portfolioImages = signal<ModerationImage[]>([]);
   readonly spaceReports = signal<SpaceReport[]>([]);
+  readonly safetyCases = signal<SafetyCase[]>([]);
+  readonly analytics = signal<ExperienceAnalytics | null>(null);
+  readonly entityHistory = signal<AuditLog[]>([]);
+  readonly historyTitle = signal<string | null>(null);
+  readonly search = signal('');
+  readonly caseStatus = signal('Open');
   readonly busyId = signal<string | null>(null);
   readonly message = signal<string | null>(null);
   readonly loading = signal(true);
@@ -92,6 +150,55 @@ export class AdminPage {
   readonly auditPage = signal(1);
   readonly pageSize = 20;
   readonly rejectionReasons: Record<string, string> = {};
+  readonly decisionReasons: Record<string, string> = {};
+  readonly filteredSafetyCases = computed(() => {
+    const term = this.search().trim().toLowerCase();
+    const status = this.caseStatus();
+    return this.safetyCases().filter(
+      (item) =>
+        (status === 'All' ||
+          (status === 'Open' ? ['Submitted', 'UnderReview'].includes(item.status) : item.status === status)) &&
+        (!term ||
+          `${item.subjectLabel} ${item.subjectType} ${item.category} ${item.details}`.toLowerCase().includes(term)),
+    );
+  });
+  readonly filteredPendingBusinesses = computed(() => {
+    const term = this.search().trim().toLowerCase();
+    return this.pendingBusinesses().filter(
+      (item) =>
+        !term ||
+        `${item.tradingName} ${item.location.city} ${item.location.suburb} ${item.status}`.toLowerCase().includes(term),
+    );
+  });
+  readonly filteredManagedBusinesses = computed(() => {
+    const term = this.search().trim().toLowerCase();
+    return this.managedBusinesses().filter(
+      (item) =>
+        !term ||
+        `${item.tradingName} ${item.location.city} ${item.location.suburb} ${item.status}`.toLowerCase().includes(term),
+    );
+  });
+  readonly filteredUsers = computed(() =>
+    this.filter(this.users(), (item) => `${item.displayName} ${item.email} ${item.accountStatus}`),
+  );
+  readonly filteredBookings = computed(() =>
+    this.filter(this.bookings(), (item) => `${item.businessName} ${item.serviceName} ${item.staffName} ${item.status}`),
+  );
+  readonly filteredReviews = computed(() =>
+    this.filter(this.reviews(), (item) => `${item.businessName} ${item.comment ?? ''} ${item.status}`),
+  );
+  readonly filteredPortfolioImages = computed(() =>
+    this.filter(this.portfolioImages(), (item) => `${item.businessName} ${item.altText} ${item.status}`),
+  );
+  readonly filteredSpaceReports = computed(() =>
+    this.filter(
+      this.spaceReports(),
+      (item) => `${item.opportunityTitle} ${item.businessName} ${item.reason} ${item.details}`,
+    ),
+  );
+  readonly filteredAudits = computed(() =>
+    this.filter(this.audits(), (item) => `${item.action} ${item.subjectType} ${item.details ?? ''}`),
+  );
 
   constructor() {
     this.refresh();
@@ -106,9 +213,16 @@ export class AdminPage {
     this.loadAudits(this.auditPage());
     this.loadModeration();
     this.loadSpaceReports();
+    this.loadSafetyCases();
+    this.loadAnalytics();
   }
 
   async approve(business: Business): Promise<void> {
+    const reason = this.rejectionReasons[business.id]?.trim();
+    if (!reason) {
+      this.message.set('Add a clear approval reason before approving the business.');
+      return;
+    }
     if (
       !(await this.confirmation.confirm(
         `Approve ${business.tradingName}?`,
@@ -117,7 +231,7 @@ export class AdminPage {
       ))
     )
       return;
-    this.reviewBusiness(business, 'approve', {});
+    this.reviewBusiness(business, 'approve', { reason });
   }
 
   async reject(business: Business): Promise<void> {
@@ -255,6 +369,42 @@ export class AdminPage {
     this.moderate(`/api/v1/admin/portfolio-images/${image.id}/${action}`, () => this.loadModeration());
   }
 
+  reviewSafetyCase(item: SafetyCase, status: 'UnderReview' | 'Actioned' | 'Dismissed', resolution: string): void {
+    const reason = this.decisionReasons[item.id]?.trim();
+    if (!reason || reason.length < 10) {
+      this.message.set('Add a decision reason of at least 10 characters.');
+      return;
+    }
+    this.busyId.set(item.id);
+    this.http
+      .post(`${environment.apiUrl}/api/v1/admin/safety-cases/${item.id}/decision`, { status, resolution, reason })
+      .subscribe({
+        next: () => {
+          this.message.set('Safety case updated and added to the audit history.');
+          this.busyId.set(null);
+          this.loadSafetyCases();
+        },
+        error: () => {
+          this.message.set('The safety decision could not be saved.');
+          this.busyId.set(null);
+        },
+      });
+  }
+
+  loadHistory(item: SafetyCase): void {
+    this.loadEntityHistory(item.subjectType, item.subjectId, item.subjectLabel);
+  }
+
+  loadEntityHistory(subjectType: string, subjectId: string, label: string): void {
+    this.historyTitle.set(`${label} history`);
+    this.http
+      .get<AuditLog[]>(`${environment.apiUrl}/api/v1/admin/entity-history/${subjectType}/${subjectId}`)
+      .subscribe({
+        next: (history) => this.entityHistory.set(history),
+        error: () => this.message.set('The entity history could not be loaded.'),
+      });
+  }
+
   private reviewBusiness(business: Business, action: 'approve' | 'reject', body: object): void {
     this.busyId.set(business.id);
     this.message.set(null);
@@ -334,6 +484,22 @@ export class AdminPage {
     });
   }
 
+  private loadSafetyCases(): void {
+    this.http.get<SafetyCase[]>(`${environment.apiUrl}/api/v1/admin/safety-cases`).subscribe({
+      next: (items) => this.safetyCases.set(items),
+      error: () => this.message.set('Safety cases could not be loaded.'),
+    });
+  }
+
+  private loadAnalytics(): void {
+    this.http
+      .get<ExperienceAnalytics>(`${environment.apiUrl}/api/v1/admin/experience-analytics?periodDays=30`)
+      .subscribe({
+        next: (item) => this.analytics.set(item),
+        error: () => this.message.set('Experience analytics could not be loaded.'),
+      });
+  }
+
   private moderate(path: string, complete: () => void): void {
     this.http.post(`${environment.apiUrl}${path}`, {}).subscribe({
       next: () => {
@@ -346,5 +512,10 @@ export class AdminPage {
 
   private pagination(page: number): HttpParams {
     return new HttpParams().set('page', page).set('pageSize', this.pageSize);
+  }
+
+  private filter<T>(items: T[], text: (item: T) => string): T[] {
+    const term = this.search().trim().toLowerCase();
+    return term ? items.filter((item) => text(item).toLowerCase().includes(term)) : items;
   }
 }

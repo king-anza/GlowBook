@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonItem, IonTextarea } from '@ionic/angular';
 
 import { environment } from '../../../environments/environment';
+import { ExperienceAnalyticsService } from '../../core/analytics/experience-analytics.service';
 import { NetworkStatusService } from '../../core/network/network-status.service';
 import { FormBehaviorDirective } from '../../core/ui/form-behavior.directive';
 
@@ -46,6 +47,7 @@ export class BookPage {
   private readonly location = inject(Location);
   private readonly fb = inject(FormBuilder);
   private readonly network = inject(NetworkStatusService);
+  private readonly analytics = inject(ExperienceAnalyticsService);
   private readonly staffId = this.route.snapshot.paramMap.get('staffId')!;
   private readonly offeringId = this.route.snapshot.paramMap.get('offeringId')!;
   private readonly rangeStart = this.startOfTomorrow();
@@ -97,6 +99,7 @@ export class BookPage {
   readonly notesForm = this.fb.nonNullable.group({ notes: ['', Validators.maxLength(500)] });
 
   constructor() {
+    this.analytics.record('BookingStarted');
     this.loadAvailability();
   }
 
@@ -151,6 +154,7 @@ export class BookPage {
       })
       .subscribe({
         next: () => {
+          this.analytics.record('BookingCompleted');
           this.selectedSlot.set(null);
           this.submitting.set(false);
           void this.router.navigateByUrl('/bookings');

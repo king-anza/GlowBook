@@ -33,6 +33,7 @@ public sealed class PortfolioImage
     public string AltText { get; set; } = string.Empty;
     public int DisplayOrder { get; set; }
     public PortfolioImageStatus Status { get; set; } = PortfolioImageStatus.Active;
+    public DateTime? ConsentConfirmedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public Business Business { get; set; } = null!;
 }

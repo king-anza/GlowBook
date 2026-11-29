@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonHeader, IonTitle, IonToolbar } from '@ionic/angular';
 
 import { environment } from '../../../environments/environment';
+import { ExperienceAnalyticsService } from '../../core/analytics/experience-analytics.service';
 import { FeedbackBannerComponent } from '../../core/ui/feedback-banner.component';
 
 import { ProfessionalNavComponent } from './professional-nav.component';
@@ -47,6 +48,7 @@ interface OnboardingStep {
 })
 export class OnboardingPage {
   private readonly http = inject(HttpClient);
+  private readonly analytics = inject(ExperienceAnalyticsService);
   readonly summary = signal<OnboardingSummary | null>(null);
   readonly loading = signal(true);
   readonly submitting = signal(false);
@@ -78,7 +80,7 @@ export class OnboardingPage {
       },
       {
         title: 'Build your portfolio',
-        description: 'Publish at least one clear image with an accessible description.',
+        description: 'Publish at least one clear image with an accessible description and confirmed subject consent.',
         complete: item?.portfolioComplete ?? false,
         route: '/professional/profile',
         action: 'Add portfolio',
@@ -152,6 +154,7 @@ export class OnboardingPage {
     this.message.set(null);
     this.http.post<void>(`${environment.apiUrl}/api/v1/professional/business/submit`, {}).subscribe({
       next: () => {
+        this.analytics.record('OnboardingCompleted');
         this.message.set('Your studio has been submitted. We will show the decision here.');
         this.submitting.set(false);
         this.load();

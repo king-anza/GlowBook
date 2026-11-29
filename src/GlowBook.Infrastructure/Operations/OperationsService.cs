@@ -1,4 +1,7 @@
 using GlowBook.Application.Operations;
+using GlowBook.Domain.Bookings;
+using GlowBook.Domain.Operations;
+using GlowBook.Domain.Professionals;
 using GlowBook.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,6 +9,202 @@ namespace GlowBook.Infrastructure.Operations;
 
 internal sealed class OperationsService(GlowBookDbContext db) : IOperationsService
 {
+    private const int AnalyticsRetentionDays = 90;
+    private static readonly string[] ExperienceEvents = ["SearchPerformed", "SearchSucceeded", "SearchNoResults", "SearchAbandoned", "BookingStarted", "BookingCompleted", "OnboardingCompleted"];
+
     public async Task<IReadOnlyCollection<AdminUserDto>> UsersAsync(int page, int pageSize, CancellationToken ct) => await db.Users.AsNoTracking().OrderByDescending(x => x.CreatedAtUtc).Skip((Math.Clamp(page, 1, 10_000) - 1) * Math.Clamp(pageSize, 1, 100)).Take(Math.Clamp(pageSize, 1, 100)).Select(x => new AdminUserDto(x.Id, x.Email ?? string.Empty, x.DisplayName, x.AccountStatus, x.CreatedAtUtc)).ToListAsync(ct);
     public async Task<IReadOnlyCollection<AuditLogDto>> AuditAsync(int page, int pageSize, CancellationToken ct) => await db.AuditLogs.AsNoTracking().OrderByDescending(x => x.OccurredAtUtc).Skip((Math.Clamp(page, 1, 10_000) - 1) * Math.Clamp(pageSize, 1, 100)).Take(Math.Clamp(pageSize, 1, 100)).Select(x => new AuditLogDto(x.Id, x.ActorUserId, x.Action, x.SubjectType, x.SubjectId, x.Details, x.OccurredAtUtc)).ToListAsync(ct);
+
+    public async Task<SafetyCaseDto?> CreateSafetyCaseAsync(Guid reporterId, SafetyCaseRequest request, CancellationToken ct)
+    {
+        if (!await SubjectExistsAsync(reporterId, request.SubjectType, request.SubjectId, ct)) return null;
+        var duplicate = await db.SafetyCases.AnyAsync(x => x.ReporterUserId == reporterId && x.SubjectType == request.SubjectType
+            && x.SubjectId == request.SubjectId && x.Category == request.Category
+            && (x.Status == SafetyCaseStatus.Submitted || x.Status == SafetyCaseStatus.UnderReview), ct);
+        if (duplicate) return null;
+        var now = DateTime.UtcNow;
+        var item = new SafetyCase
+        {
+            Id = Guid.NewGuid(), ReporterUserId = reporterId, SubjectType = request.SubjectType,
+            SubjectId = request.SubjectId, Category = request.Category, Priority = Priority(request.Category),
+            Details = request.Details.Trim(), CreatedAtUtc = now, UpdatedAtUtc = now
+        };
+        db.SafetyCases.Add(item);
+        db.AuditLogs.Add(Audit(reporterId, "SafetyCaseSubmitted", "SafetyCase", item.Id, $"{item.SubjectType}:{item.SubjectId} · {item.Category}"));
+        await db.SaveChangesAsync(ct);
+        return await MapSafetyCaseAsync(item, ct);
+    }
+
+    public async Task<IReadOnlyCollection<SafetyCaseDto>> OwnSafetyCasesAsync(Guid reporterId, CancellationToken ct)
+    {
+        var items = await db.SafetyCases.AsNoTracking().Where(x => x.ReporterUserId == reporterId)
+            .OrderByDescending(x => x.CreatedAtUtc).Take(100).ToArrayAsync(ct);
+        return await MapSafetyCasesAsync(items, ct);
+    }
+
+    public async Task<bool> BlockBusinessAsync(Guid userId, Guid businessId, CancellationToken ct)
+    {
+        if (!await db.Businesses.AnyAsync(x => x.Id == businessId, ct)) return false;
+        if (await db.UserBlocks.AnyAsync(x => x.UserId == userId && x.SubjectType == "Business" && x.SubjectId == businessId, ct)) return true;
+        db.UserBlocks.Add(new UserBlock { UserId = userId, SubjectType = "Business", SubjectId = businessId, CreatedAtUtc = DateTime.UtcNow });
+        db.AuditLogs.Add(Audit(userId, "BusinessBlocked", "Business", businessId, null));
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> UnblockBusinessAsync(Guid userId, Guid businessId, CancellationToken ct)
+    {
+        var item = await db.UserBlocks.SingleOrDefaultAsync(x => x.UserId == userId && x.SubjectType == "Business" && x.SubjectId == businessId, ct);
+        if (item is null) return false;
+        db.UserBlocks.Remove(item);
+        db.AuditLogs.Add(Audit(userId, "BusinessUnblocked", "Business", businessId, null));
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<IReadOnlyCollection<Guid>> BlockedBusinessesAsync(Guid userId, CancellationToken ct) =>
+        await db.UserBlocks.AsNoTracking().Where(x => x.UserId == userId && x.SubjectType == "Business")
+            .OrderByDescending(x => x.CreatedAtUtc).Select(x => x.SubjectId).ToArrayAsync(ct);
+
+    public async Task<IReadOnlyCollection<SafetyCaseDto>> SafetyCasesAsync(string? search, string? status, CancellationToken ct)
+    {
+        var query = db.SafetyCases.AsNoTracking().AsQueryable();
+        if (Enum.TryParse<SafetyCaseStatus>(status, true, out var parsed)) query = query.Where(x => x.Status == parsed);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = $"%{search.Trim()}%";
+            query = query.Where(x => EF.Functions.ILike(x.Details, term) || EF.Functions.ILike(x.SubjectType, term));
+        }
+        var items = await query
+            .OrderBy(x => x.Priority == SafetyCasePriority.Critical ? 0 : x.Priority == SafetyCasePriority.High ? 1 : 2)
+            .ThenBy(x => x.CreatedAtUtc).Take(200).ToArrayAsync(ct);
+        return await MapSafetyCasesAsync(items, ct);
+    }
+
+    public async Task<bool> ReviewSafetyCaseAsync(Guid actorId, Guid caseId, SafetyCaseDecisionRequest request, CancellationToken ct)
+    {
+        if (request.Status is not (SafetyCaseStatus.UnderReview or SafetyCaseStatus.Actioned or SafetyCaseStatus.Dismissed)) return false;
+        if (request.Status == SafetyCaseStatus.Actioned && request.Resolution == SafetyResolution.None) return false;
+        var item = await db.SafetyCases.SingleOrDefaultAsync(x => x.Id == caseId, ct);
+        if (item is null) return false;
+        var now = DateTime.UtcNow;
+        item.Status = request.Status;
+        item.Resolution = request.Resolution;
+        item.DecisionReason = request.Reason.Trim();
+        item.UpdatedAtUtc = now;
+        item.ResolvedAtUtc = request.Status is SafetyCaseStatus.Actioned or SafetyCaseStatus.Dismissed ? now : null;
+        if (request.Status == SafetyCaseStatus.Actioned && request.Resolution == SafetyResolution.BusinessSuspended && item.SubjectType == "Business")
+        {
+            var business = await db.Businesses.SingleOrDefaultAsync(x => x.Id == item.SubjectId, ct);
+            if (business is not null)
+            {
+                business.ApprovalStatus = BusinessApprovalStatus.Suspended; business.ReviewReason = item.DecisionReason; business.UpdatedAtUtc = now;
+                db.Notifications.Add(new Notification { Id = Guid.NewGuid(), RecipientUserId = business.OwnerUserId,
+                    EventType = "AccountSuspended", SubjectType = "Business", SubjectId = business.Id,
+                    Title = "Studio suspended", Message = $"Your studio was suspended. {item.DecisionReason}",
+                    ActionUrl = "/professional/onboarding", CreatedAtUtc = now });
+            }
+        }
+        if (request.Status == SafetyCaseStatus.Actioned && request.Resolution == SafetyResolution.ContentRemoved && item.SubjectType == "PortfolioImage")
+        {
+            var image = await db.PortfolioImages.Include(x => x.Business).SingleOrDefaultAsync(x => x.Id == item.SubjectId, ct);
+            if (image is not null)
+            {
+                image.Status = PortfolioImageStatus.Hidden;
+                db.Notifications.Add(new Notification { Id = Guid.NewGuid(), RecipientUserId = image.Business.OwnerUserId,
+                    EventType = "PortfolioImageRemoved", SubjectType = "PortfolioImage", SubjectId = image.Id,
+                    Title = "Portfolio image removed", Message = $"A portfolio image was removed. {item.DecisionReason}",
+                    ActionUrl = "/professional/profile", CreatedAtUtc = now });
+            }
+        }
+        db.AuditLogs.Add(Audit(actorId, "SafetyCaseReviewed", "SafetyCase", item.Id, $"{item.Status} · {item.Resolution} · {item.DecisionReason}"));
+        db.AuditLogs.Add(Audit(actorId, "SafetyEnforcementUpdated", item.SubjectType, item.SubjectId, $"Case {item.Id} · {item.Resolution}"));
+        db.Notifications.Add(new Notification
+        {
+            Id = Guid.NewGuid(), RecipientUserId = item.ReporterUserId, EventType = "SafetyCaseUpdated",
+            SubjectType = "SafetyCase", SubjectId = item.Id, Title = "Safety report updated",
+            Message = $"Your report is now {item.Status.ToString().ToLowerInvariant()}.", ActionUrl = "/safety", CreatedAtUtc = now
+        });
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<IReadOnlyCollection<AuditLogDto>> EntityHistoryAsync(string subjectType, Guid subjectId, CancellationToken ct) =>
+        await db.AuditLogs.AsNoTracking().Where(x => x.SubjectType == subjectType && x.SubjectId == subjectId)
+            .OrderByDescending(x => x.OccurredAtUtc).Take(100)
+            .Select(x => new AuditLogDto(x.Id, x.ActorUserId, x.Action, x.SubjectType, x.SubjectId, x.Details, x.OccurredAtUtc)).ToArrayAsync(ct);
+
+    public async Task RecordExperienceAsync(ExperienceEventRequest request, CancellationToken ct)
+    {
+        if (!ExperienceEvents.Contains(request.EventType, StringComparer.Ordinal)) return;
+        var cutoff = DateTime.UtcNow.AddDays(-AnalyticsRetentionDays);
+        await db.ExperienceEvents.Where(x => x.OccurredAtUtc < cutoff).ExecuteDeleteAsync(ct);
+        db.ExperienceEvents.Add(new ExperienceEvent { Id = Guid.NewGuid(), EventType = request.EventType, Value = request.Value, OccurredAtUtc = DateTime.UtcNow });
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<ExperienceAnalyticsDto> ExperienceAnalyticsAsync(int periodDays, CancellationToken ct)
+    {
+        periodDays = periodDays is 7 or 30 or 90 ? periodDays : 30;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var fromDate = today.AddDays(-(periodDays - 1));
+        var from = fromDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var events = await db.ExperienceEvents.AsNoTracking().Where(x => x.OccurredAtUtc >= from).ToArrayAsync(ct);
+        var searches = events.Count(x => x.EventType == "SearchPerformed");
+        var successful = events.Count(x => x.EventType == "SearchSucceeded");
+        var starts = events.Count(x => x.EventType == "BookingStarted");
+        var completions = events.Count(x => x.EventType == "BookingCompleted");
+        var repeatCustomers = await db.Bookings.AsNoTracking().Where(x => x.CreatedAtUtc >= from && x.Status == BookingStatus.Completed)
+            .GroupBy(x => x.CustomerUserId).CountAsync(x => x.Count() > 1, ct);
+        var onboarding = await db.Businesses.AsNoTracking().CountAsync(x => x.SubmittedAtUtc >= from, ct);
+        var daily = Enumerable.Range(0, periodDays).Select(offset => fromDate.AddDays(offset)).Select(date =>
+        {
+            var items = events.Where(x => DateOnly.FromDateTime(x.OccurredAtUtc) == date).ToArray();
+            return new ExperienceAnalyticsPointDto(date, items.Count(x => x.EventType == "SearchPerformed"),
+                items.Count(x => x.EventType == "SearchSucceeded"), items.Count(x => x.EventType == "BookingCompleted"));
+        }).ToArray();
+        return new(periodDays, searches, successful, Percent(successful, searches), events.Count(x => x.EventType == "SearchAbandoned"),
+            starts, completions, Percent(completions, starts), repeatCustomers, onboarding, AnalyticsRetentionDays, daily);
+    }
+
+    private async Task<bool> SubjectExistsAsync(Guid reporterId, string type, Guid id, CancellationToken ct) => type switch
+    {
+        "Business" => await db.Businesses.AnyAsync(x => x.Id == id, ct),
+        "Booking" => await db.Bookings.AnyAsync(x => x.Id == id && (x.CustomerUserId == reporterId || x.Business.OwnerUserId == reporterId), ct),
+        "PortfolioImage" => await db.PortfolioImages.AnyAsync(x => x.Id == id, ct),
+        "WorkspaceOpportunity" => await db.WorkspaceOpportunities.AnyAsync(x => x.Id == id, ct),
+        "Review" => await db.Reviews.AnyAsync(x => x.Id == id, ct),
+        _ => false
+    };
+
+    private async Task<IReadOnlyCollection<SafetyCaseDto>> MapSafetyCasesAsync(IEnumerable<SafetyCase> items, CancellationToken ct)
+    {
+        var result = new List<SafetyCaseDto>();
+        foreach (var item in items) result.Add(await MapSafetyCaseAsync(item, ct));
+        return result;
+    }
+
+    private async Task<SafetyCaseDto> MapSafetyCaseAsync(SafetyCase item, CancellationToken ct) => new(item.Id, item.SubjectType,
+        item.SubjectId, await SubjectLabelAsync(item.SubjectType, item.SubjectId, ct), item.Category, item.Status, item.Priority,
+        item.Resolution, item.Details, item.DecisionReason, item.CreatedAtUtc, item.UpdatedAtUtc);
+
+    private async Task<string> SubjectLabelAsync(string type, Guid id, CancellationToken ct) => type switch
+    {
+        "Business" => await db.Businesses.Where(x => x.Id == id).Select(x => x.TradingName).SingleOrDefaultAsync(ct) ?? "Business",
+        "Booking" => await db.Bookings.Where(x => x.Id == id).Select(x => x.ServiceNameSnapshot).SingleOrDefaultAsync(ct) ?? "Booking",
+        "PortfolioImage" => await db.PortfolioImages.Where(x => x.Id == id).Select(x => x.Business.TradingName + " image").SingleOrDefaultAsync(ct) ?? "Portfolio image",
+        "WorkspaceOpportunity" => await db.WorkspaceOpportunities.Where(x => x.Id == id).Select(x => x.Title).SingleOrDefaultAsync(ct) ?? "Workspace opportunity",
+        "Review" => "Customer review",
+        _ => type
+    };
+
+    private static SafetyCasePriority Priority(SafetyCaseCategory category) => category switch
+    {
+        SafetyCaseCategory.UnsafeConduct or SafetyCaseCategory.Harassment or SafetyCaseCategory.Discrimination => SafetyCasePriority.Critical,
+        SafetyCaseCategory.FakeListing or SafetyCaseCategory.ImageConsent or SafetyCaseCategory.BookingDispute => SafetyCasePriority.High,
+        _ => SafetyCasePriority.Standard
+    };
+    private static decimal Percent(int numerator, int denominator) => denominator == 0 ? 0 : Math.Round(numerator * 100m / denominator, 1);
+    private static AuditLog Audit(Guid actorId, string action, string subjectType, Guid subjectId, string? details) =>
+        new() { Id = Guid.NewGuid(), ActorUserId = actorId, Action = action, SubjectType = subjectType, SubjectId = subjectId, Details = details, OccurredAtUtc = DateTime.UtcNow };
 }

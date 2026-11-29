@@ -39,7 +39,22 @@ describe('AdminPage', () => {
     http.expectOne(`${environment.apiUrl}/api/v1/admin/reviews`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/admin/portfolio-images`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/admin/space-reports`).flush([]);
+    http.expectOne(`${environment.apiUrl}/api/v1/admin/safety-cases`).flush([]);
+    http.expectOne(`${environment.apiUrl}/api/v1/admin/experience-analytics?periodDays=30`).flush({
+      periodDays: 30,
+      searches: 0,
+      successfulSearches: 0,
+      searchSuccessPercent: 0,
+      searchAbandonments: 0,
+      bookingStarts: 0,
+      bookingCompletions: 0,
+      bookingConversionPercent: 0,
+      repeatCustomers: 0,
+      onboardingCompletions: 0,
+      retentionDays: 90,
+    });
     expect(page.loading()).toBe(false);
+    page.rejectionReasons[business.id] = 'Registration and studio details were verified.';
 
     await page.approve(business);
 

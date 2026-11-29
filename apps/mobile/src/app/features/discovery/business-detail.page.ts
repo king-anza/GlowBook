@@ -5,6 +5,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonIcon } from '@ionic/angular';
 
 import { environment } from '../../../environments/environment';
+import { AuthService } from '../../core/auth/auth.service';
+import { ConfirmationService } from '../../core/ui/confirmation.service';
 import { EmptyStateComponent } from '../../core/ui/empty-state.component';
 import { FeedbackBannerComponent } from '../../core/ui/feedback-banner.component';
 
@@ -66,12 +68,17 @@ interface Reviews {
 export class BusinessDetailPage {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
-  private readonly businessId = this.route.snapshot.paramMap.get('id')!;
+  private readonly auth = inject(AuthService);
+  private readonly confirmation = inject(ConfirmationService);
+  readonly businessId = this.route.snapshot.paramMap.get('id')!;
   readonly business = signal<Business | null>(null);
   readonly reviews = signal<Reviews | null>(null);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly reviewsError = signal(false);
+  readonly blocked = signal(false);
+  readonly safetyMessage = signal<string | null>(null);
+  readonly isAuthenticated = this.auth.isAuthenticated;
   readonly reviewPage = signal(1);
   readonly reviewPageSize = 20;
   readonly primaryOffering = computed(
@@ -86,6 +93,35 @@ export class BusinessDetailPage {
   constructor() {
     this.loadBusiness();
     this.loadReviews();
+    if (this.auth.isAuthenticated()) {
+      this.http.get<string[]>(`${environment.apiUrl}/api/v1/safety/blocks/businesses`).subscribe({
+        next: (items) => this.blocked.set(items.includes(this.businessId)),
+        error: () => undefined,
+      });
+    }
+  }
+
+  async toggleBlock(): Promise<void> {
+    const willBlock = !this.blocked();
+    if (
+      willBlock &&
+      !(await this.confirmation.confirm(
+        'Block this business?',
+        'It will be hidden from your discovery results. You can unblock it in the Safety centre.',
+        'Block business',
+      ))
+    )
+      return;
+    const request = willBlock
+      ? this.http.put(`${environment.apiUrl}/api/v1/safety/blocks/businesses/${this.businessId}`, {})
+      : this.http.delete(`${environment.apiUrl}/api/v1/safety/blocks/businesses/${this.businessId}`);
+    request.subscribe({
+      next: () => {
+        this.blocked.set(willBlock);
+        this.safetyMessage.set(willBlock ? 'This business is now blocked.' : 'This business was unblocked.');
+      },
+      error: () => this.safetyMessage.set('The block setting could not be changed.'),
+    });
   }
   loadBusiness(): void {
     this.loading.set(true);
