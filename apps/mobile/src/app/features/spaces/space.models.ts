@@ -44,6 +44,9 @@ export interface SpaceOpportunity {
   isUrgent: boolean;
   distanceKm: number | null;
   isSaved: boolean;
+  isFeatured: boolean;
+  featuredLabel: string | null;
+  featuredUntilUtc: string | null;
 }
 
 export interface SpaceApplication {

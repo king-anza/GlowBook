@@ -1,5 +1,6 @@
 using GlowBook.Application.Spaces;
 using GlowBook.Domain.Spaces;
+using GlowBook.Domain.Commercial;
 using GlowBook.Domain.Operations;
 using GlowBook.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -242,13 +243,18 @@ internal sealed class SpaceService(GlowBookDbContext db) : ISpaceService
             .Where(x => ids.Contains(x.Id)).Select(x => new { x.Id, Location = x.Business.Locations.FirstOrDefault(l => l.IsPrimary) })
             .Where(x => x.Location != null && x.Location.Latitude != null && x.Location.Longitude != null)
             .Select(x => new LocationRow(x.Id, x.Location!.Latitude!.Value, x.Location.Longitude!.Value)).ToArrayAsync(ct);
+        var now = DateTime.UtcNow;
+        var placements = await db.FeaturedPlacements.AsNoTracking()
+            .Where(x => x.TargetType == PlacementTargetType.WorkspaceOpportunity && ids.Contains(x.TargetId) && x.Status == PlacementStatus.Active && x.StartsAtUtc <= now && x.EndsAtUtc > now)
+            .OrderByDescending(x => x.Priority).ThenBy(x => x.CreatedAtUtc).ToDictionaryAsync(x => x.TargetId, ct);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        return items.Select(x => x with {
+        return items.Select(x => { var placement = placements.GetValueOrDefault(x.Id); return x with {
             IsSaved = saved.Contains(x.Id), IsExpired = SpaceEnrichmentPolicy.IsExpired(x.EndDate, today),
             IsUrgent = SpaceEnrichmentPolicy.IsUrgent(x.StartDate, x.EndDate, today),
+            IsFeatured = placement is not null, FeaturedLabel = placement?.Label, FeaturedUntilUtc = placement?.EndsAtUtc,
             DistanceKm = locations.FirstOrDefault(l => l.Id == x.Id) is { } l && latitude is not null && longitude is not null
                 ? SpaceEnrichmentPolicy.DistanceKm(latitude.Value, longitude.Value, l.Latitude, l.Longitude) : null
-        }).ToArray();
+        }; }).OrderByDescending(x => x.IsFeatured).ToArray();
     }
 
     private static bool IsHttpsUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && value.Length <= 2048;

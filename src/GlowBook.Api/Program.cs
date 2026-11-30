@@ -23,6 +23,8 @@ using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using GlowBook.Application.Spaces;
 using GlowBook.Domain.Spaces;
+using GlowBook.Application.Commercial;
+using GlowBook.Domain.Commercial;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -187,6 +189,13 @@ professional.MapGet("/business", async (ClaimsPrincipal user, IProfessionalServi
 professional.MapGet("/onboarding", (ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => service.OnboardingAsync(UserId(user), ct));
 professional.MapGet("/dashboard", (ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => service.DashboardAsync(UserId(user), ct));
 professional.MapGet("/insights", (int periodDays, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => service.InsightsAsync(UserId(user), periodDays, ct));
+app.MapGet("/api/v1/commercial/plans", (ICommercialService service) => service.Plans());
+professional.MapGet("/commercial/plan-interest", (ClaimsPrincipal user, ICommercialService service, CancellationToken ct) => service.CurrentPlanInterestAsync(UserId(user), ct));
+professional.MapPut("/commercial/plan-interest/{plan}", async (CommercialPlan plan, ClaimsPrincipal user, ICommercialService service, CancellationToken ct) =>
+    await service.RecordPlanInterestAsync(UserId(user), plan, ct) is { } interest ? Results.Ok(interest) : Results.BadRequest(new { detail = "Choose a preview plan after creating a business." }));
+app.MapGet("/api/v1/commercial/concept-interests", (ClaimsPrincipal user, ICommercialService service, CancellationToken ct) => service.ConceptInterestsAsync(UserId(user), ct)).RequireAuthorization();
+app.MapPut("/api/v1/commercial/concept-interests/{concept}", async (CommercialConcept concept, ClaimsPrincipal user, ICommercialService service, CancellationToken ct) =>
+    await service.RecordConceptInterestAsync(UserId(user), concept, ct) ? Results.NoContent() : Results.BadRequest()).RequireAuthorization();
 professional.MapPost("/business", async (BusinessRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => Results.Ok(await service.SaveAsync(UserId(user), user.FindFirstValue(JwtRegisteredClaimNames.Email) ?? "Owner", request, ct))).AddEndpointFilter<ValidationFilter<BusinessRequest>>();
 professional.MapPatch("/business", async (BusinessRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => Results.Ok(await service.SaveAsync(UserId(user), user.FindFirstValue(JwtRegisteredClaimNames.Email) ?? "Owner", request, ct))).AddEndpointFilter<ValidationFilter<BusinessRequest>>();
 professional.MapPost("/business/submit", async (ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.SubmitAsync(UserId(user), ct) ? Results.NoContent() : Results.BadRequest());
@@ -314,6 +323,13 @@ admin.MapPost("/safety-cases/{id:guid}/decision", async (Guid id, SafetyCaseDeci
     .AddEndpointFilter<ValidationFilter<SafetyCaseDecisionRequest>>();
 admin.MapGet("/entity-history/{subjectType}/{subjectId:guid}", (string subjectType, Guid subjectId, IOperationsService service, CancellationToken ct) => service.EntityHistoryAsync(subjectType, subjectId, ct));
 admin.MapGet("/experience-analytics", (int? periodDays, IOperationsService service, CancellationToken ct) => service.ExperienceAnalyticsAsync(periodDays ?? 30, ct));
+admin.MapGet("/featured-placements", (ICommercialService service, CancellationToken ct) => service.PlacementsAsync(ct));
+admin.MapPost("/featured-placements", async (PlacementRequest request, ClaimsPrincipal user, ICommercialService service, CancellationToken ct) =>
+    await service.CreatePlacementAsync(UserId(user), request, ct) is { } placement ? Results.Ok(placement) : Results.BadRequest(new { detail = "Use an approved target, a range up to 90 days, and avoid overlapping placement limits." }))
+    .AddEndpointFilter<ValidationFilter<PlacementRequest>>();
+admin.MapPost("/featured-placements/{id:guid}/{status}", async (Guid id, PlacementStatus status, ClaimsPrincipal user, ICommercialService service, CancellationToken ct) =>
+    await service.SetPlacementStatusAsync(UserId(user), id, status, ct) ? Results.NoContent() : Results.NotFound());
+admin.MapGet("/commercial-insights", (int? periodDays, ICommercialService service, CancellationToken ct) => service.InsightsAsync(periodDays ?? 30, ct));
 
 static async Task<IResult> Register(RegisterRequest request, string role, IIdentityService identity, CancellationToken cancellationToken)
 {

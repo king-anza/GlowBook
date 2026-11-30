@@ -221,11 +221,15 @@
               <ion-icon [name]="business.isDemo ? 'sparkles-outline' : 'shield-checkmark-outline'" aria-hidden="true" />
               {{ business.isDemo ? 'Demo salon' : 'Approved business' }}
             </span>
-            @if (!hasCustomCover(business)) { <span class="studio-card__caption">Category image</span> }
+            @if (business.isFeatured) {
+            <span class="studio-card__caption">Featured · {{ business.featuredLabel }}</span> } @if
+            (!hasCustomCover(business)) { <span class="studio-card__caption">Category image</span> }
           </div>
           <div class="studio-card__body">
             <h3>
-              <a [routerLink]="['/businesses', business.id]" (click)="openBusiness()">{{ business.tradingName }}</a>
+              <a [routerLink]="['/businesses', business.id]" (click)="openBusiness(business)"
+                >{{ business.tradingName }}</a
+              >
             </h3>
             <p class="studio-card__location">
               <ion-icon name="location-outline" aria-hidden="true" />{{ business.suburb }} @if (business.distanceKm !==

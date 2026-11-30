@@ -16,6 +16,7 @@ Glow by LunaMay is a modular-monolith mobile platform for discovering and bookin
 - `docs/backlog.md` — implementation and prerequisite status
 - `docs/resilience-and-help.md` — form, weak-network cache/retry and support behaviour
 - `docs/trust-safety-analytics.md` — safety-case enforcement and privacy-conscious experience measurement
+- `docs/commercial-validation.md` — no-charge featured, plan and loyalty/referral/voucher validation rules
 
 ## Prerequisites
 

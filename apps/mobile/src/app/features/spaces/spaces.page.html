@@ -154,6 +154,7 @@
         @if (item.imageUrls[0] || item.imageUrl) {<img [src]="item.imageUrls[0] || item.imageUrl" [alt]="item.title" />}
         <div class="space-card__body">
           <div class="space-card__badges">
+            @if (item.isFeatured) { <span class="verified">Featured · {{ item.featuredLabel }}</span> }
             <span>{{ item.opportunityType === 'ChairRental' ? 'Workspace rental' : 'Staff vacancy' }}</span
             ><span>{{ labels[item.workspaceType] }}</span> @if (item.isVerifiedParty) {
             <span class="verified">Approved business</span> } @if (item.isDemo) { <span>Demo listing</span> } @if
@@ -197,7 +198,7 @@
             <img [src]="image" [alt]="item.title + ' workspace photo'" loading="lazy" /> }
           </div>
           }
-          <ion-button expand="block" [disabled]="item.isExpired" (click)="selected.set(item)"
+          <ion-button expand="block" [disabled]="item.isExpired" (click)="view(item)"
             >{{ item.isExpired ? 'Opportunity expired' : 'View and apply' }}</ion-button
           >
           <div class="card-actions">

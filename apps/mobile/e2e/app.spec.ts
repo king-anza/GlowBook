@@ -129,6 +129,84 @@ test('keeps the requested Discover, bookings, Studio and Account shell on mobile
   await expect(nav.getByRole('link', { name: 'Studio' })).toBeVisible();
 });
 
+test('labels featured discovery and explains no-charge growth concepts', async ({ page }) => {
+  await page.route('**/api/v1/categories', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/v1/experience-events', (route) => route.fulfill({ status: 202, json: {} }));
+  await page.route('**/api/v1/businesses?**', (route) =>
+    route.fulfill({
+      json: {
+        page: 1,
+        pageSize: 20,
+        totalCount: 1,
+        items: [
+          {
+            id: 'featured-salon',
+            tradingName: 'Luna Glow Studio',
+            description: 'Inclusive beauty services',
+            city: 'Johannesburg',
+            suburb: 'Rosebank',
+            province: 'Gauteng',
+            isDemo: false,
+            coverImageUrl: null,
+            fromPrice: 250,
+            categories: ['Hair'],
+            averageRating: 4.8,
+            reviewCount: 12,
+            nextAvailableDate: '2026-12-01',
+            distanceKm: null,
+            isFeatured: true,
+            featuredLabel: 'Featured preview',
+            featuredUntilUtc: '2026-12-14T00:00:00Z',
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/home');
+  await expect(page.getByText('Featured · Featured preview')).toBeVisible();
+
+  await page.route('**/api/v1/commercial/plans', (route) =>
+    route.fulfill({
+      json: [
+        {
+          plan: 'Free',
+          name: 'Free',
+          previewMonthlyPrice: 0,
+          summary: 'Core workspace',
+          features: ['Bookings and calendar'],
+          available: true,
+          notice: 'Available now. No card required.',
+        },
+        {
+          plan: 'Growth',
+          name: 'Growth',
+          previewMonthlyPrice: 149,
+          summary: 'Growth concepts',
+          features: ['Expanded insights'],
+          available: false,
+          notice: 'Preview only. Registering interest creates no charge or entitlement.',
+        },
+        {
+          plan: 'Pro',
+          name: 'Pro',
+          previewMonthlyPrice: 299,
+          summary: 'Team concepts',
+          features: ['Team performance views'],
+          available: false,
+          notice: 'Preview only. Registering interest creates no charge or entitlement.',
+        },
+      ],
+    }),
+  );
+  await page.goto('/pricing');
+  await expect(page.getByRole('heading', { name: 'Choose what could help you grow.' })).toBeVisible();
+  await expect(
+    page.getByText('Preview only. Registering interest creates no charge or entitlement.').first(),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Loyalty visits' })).toBeVisible();
+  await expect(page.getByText(/no points, referral code, voucher or balance/i).first()).toBeVisible();
+});
+
 test('guides professionals through nine persisted setup steps', async ({ page }) => {
   await page.route('**/api/v1/professional/onboarding', (route) =>
     route.fulfill({

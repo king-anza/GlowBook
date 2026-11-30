@@ -6,6 +6,7 @@ using GlowBook.Domain.Bookings;
 using GlowBook.Domain.Reviews;
 using GlowBook.Domain.Operations;
 using GlowBook.Domain.Spaces;
+using GlowBook.Domain.Commercial;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +43,9 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
     public DbSet<WorkspaceApplicationStatusHistory> WorkspaceApplicationStatusHistory => Set<WorkspaceApplicationStatusHistory>();
     public DbSet<SavedWorkspaceOpportunity> SavedWorkspaceOpportunities => Set<SavedWorkspaceOpportunity>();
     public DbSet<WorkspaceOpportunityReport> WorkspaceOpportunityReports => Set<WorkspaceOpportunityReport>();
+    public DbSet<FeaturedPlacement> FeaturedPlacements => Set<FeaturedPlacement>();
+    public DbSet<PlanInterest> PlanInterests => Set<PlanInterest>();
+    public DbSet<ConceptInterest> ConceptInterests => Set<ConceptInterest>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -223,6 +227,34 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
             entity.Property(x => x.EventType).HasMaxLength(50).IsRequired();
             entity.HasIndex(x => new { x.EventType, x.OccurredAtUtc });
             entity.HasIndex(x => x.OccurredAtUtc);
+        });
+        builder.Entity<FeaturedPlacement>(entity =>
+        {
+            entity.Property(x => x.TargetType).HasConversion<string>().HasMaxLength(40);
+            entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(x => x.Label).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.PreviewMonthlyPrice).HasPrecision(10, 2);
+            entity.HasIndex(x => new { x.TargetType, x.Status, x.StartsAtUtc, x.EndsAtUtc });
+            entity.HasIndex(x => new { x.TargetType, x.TargetId });
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_FeaturedPlacement_Range", "\"StartsAtUtc\" < \"EndsAtUtc\"");
+                table.HasCheckConstraint("CK_FeaturedPlacement_Priority", "\"Priority\" BETWEEN 1 AND 10");
+                table.HasCheckConstraint("CK_FeaturedPlacement_PreviewPrice", "\"PreviewMonthlyPrice\" BETWEEN 0 AND 9999");
+            });
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.CreatedByAdminUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<PlanInterest>(entity =>
+        {
+            entity.HasKey(x => x.BusinessId);
+            entity.Property(x => x.Plan).HasConversion<string>().HasMaxLength(20);
+            entity.HasOne<Business>().WithOne().HasForeignKey<PlanInterest>(x => x.BusinessId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<ConceptInterest>(entity =>
+        {
+            entity.HasKey(x => new { x.UserId, x.Concept });
+            entity.Property(x => x.Concept).HasConversion<string>().HasMaxLength(20);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<WorkspaceOpportunity>(entity =>
         {

@@ -9,6 +9,7 @@ using GlowBook.Application.Professionals;
 using GlowBook.Application.Reviews;
 using GlowBook.Application.Operations;
 using GlowBook.Application.Spaces;
+using GlowBook.Application.Commercial;
 using GlowBook.Domain.Bookings;
 using GlowBook.Infrastructure.Identity;
 using GlowBook.Infrastructure.Persistence;
@@ -124,6 +125,21 @@ public sealed class MvpJourneyTests
         });
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/professional/spaces/{opportunity.Id}/status/Published", new { }));
 
+        var plans = await client.GetFromJsonAsync<List<PlanDto>>("/api/v1/commercial/plans");
+        Assert.Equal(3, plans!.Count);
+        Assert.All(plans.Where(x => !x.Available), x => Assert.Contains("no charge", x.Notice, StringComparison.OrdinalIgnoreCase));
+        await SuccessAsync(client.PutAsJsonAsync("/api/v1/professional/commercial/plan-interest/Growth", new { }));
+        var planInterest = await client.GetFromJsonAsync<PlanInterestDto>("/api/v1/professional/commercial/plan-interest");
+        Assert.Equal(GlowBook.Domain.Commercial.CommercialPlan.Growth, planInterest!.Plan);
+
+        Authorize(client, adminToken);
+        var starts = DateTime.UtcNow.AddMinutes(-5);
+        var ends = DateTime.UtcNow.AddDays(14);
+        var salonPlacement = await PostAsync<PlacementDto>(client, "/api/v1/admin/featured-placements", new { targetType = "Business", targetId = business.Id, label = "Featured preview", startsAtUtc = starts, endsAtUtc = ends, priority = 5, previewMonthlyPrice = 149m });
+        var spacePlacement = await PostAsync<PlacementDto>(client, "/api/v1/admin/featured-placements", new { targetType = "WorkspaceOpportunity", targetId = opportunity.Id, label = "Workspace spotlight", startsAtUtc = starts, endsAtUtc = ends, priority = 5, previewMonthlyPrice = 99m });
+        Assert.True(salonPlacement.IsCurrentlyFeatured);
+        Assert.True(spacePlacement.IsCurrentlyFeatured);
+
         client.DefaultRequestHeaders.Authorization = null;
         var opportunities = await client.GetFromJsonAsync<List<OpportunityDto>>("/api/v1/spaces?latitude=-26.10&longitude=28.05");
         var discoveredOpportunity = Assert.Single(opportunities!);
@@ -131,6 +147,8 @@ public sealed class MvpJourneyTests
         Assert.True(discoveredOpportunity.IsUrgent);
         Assert.NotNull(discoveredOpportunity.DistanceKm);
         Assert.Equal(2, discoveredOpportunity.ImageUrls.Count);
+        Assert.True(discoveredOpportunity.IsFeatured);
+        Assert.Equal("Workspace spotlight", discoveredOpportunity.FeaturedLabel);
 
         Authorize(client, intruderToken);
         var spaceProfile = await client.PutAsJsonAsync("/api/v1/professional/space-profile", new
@@ -184,6 +202,8 @@ public sealed class MvpJourneyTests
         var discovered = await client.GetFromJsonAsync<PagedBusinesses>($"/api/v1/businesses?search=Glow%20API&categoryId={categoryId}&province=Gauteng&page=1&pageSize=20");
         Assert.NotNull(discovered);
         var discoveredBusiness = Assert.Single(discovered.Items);
+        Assert.True(discoveredBusiness.IsFeatured);
+        Assert.Equal("Featured preview", discoveredBusiness.FeaturedLabel);
         Assert.Equal(0, discoveredBusiness.AverageRating);
         Assert.Equal(0, discoveredBusiness.ReviewCount);
         var outsidePriceRange = await client.GetFromJsonAsync<PagedBusinesses>($"/api/v1/businesses?minPrice=300&maxPrice=500&page=1&pageSize=20");
@@ -193,6 +213,10 @@ public sealed class MvpJourneyTests
         Assert.NotNull(slots); Assert.True(slots.Count >= 2);
 
         Authorize(client, customerToken);
+        await SuccessAsync(client.PutAsJsonAsync("/api/v1/commercial/concept-interests/Loyalty", new { }));
+        await SuccessAsync(client.PutAsJsonAsync("/api/v1/commercial/concept-interests/Loyalty", new { }));
+        var conceptInterests = await client.GetFromJsonAsync<List<GlowBook.Domain.Commercial.CommercialConcept>>("/api/v1/commercial/concept-interests");
+        Assert.Equal(GlowBook.Domain.Commercial.CommercialConcept.Loyalty, Assert.Single(conceptInterests!));
         var first = await PostAsync<BookingDto>(client, "/api/v1/bookings", new { offeringId = offering.Id, startUtc = slots[0].StartUtc, idempotencyKey = "journey-complete", notes = "Please avoid scented products." });
         Authorize(client, professionalToken);
         var conflictingBlock = await client.PostAsJsonAsync($"/api/v1/professional/staff/{staffId}/blocked-times", new { startUtc = first.StartUtc, endUtc = first.EndUtc, reason = "Training" });
@@ -254,5 +278,5 @@ public sealed class MvpJourneyTests
     private static DateOnly NextWeekday(DateOnly date, DayOfWeek day) { while (date.DayOfWeek != day) date = date.AddDays(1); return date; }
     private sealed record Slot(DateTime StartUtc, DateTime EndUtc);
     private sealed record PagedBusinesses(int TotalCount, IReadOnlyCollection<BusinessSummary> Items);
-    private sealed record BusinessSummary(decimal AverageRating, int ReviewCount);
+    private sealed record BusinessSummary(decimal AverageRating, int ReviewCount, bool IsFeatured, string? FeaturedLabel);
 }

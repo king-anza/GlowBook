@@ -106,6 +106,31 @@ interface ExperienceAnalytics {
   onboardingCompletions: number;
   retentionDays: number;
 }
+interface FeaturedPlacement {
+  id: string;
+  targetType: 'Business' | 'WorkspaceOpportunity';
+  targetId: string;
+  targetName: string;
+  label: string;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  priority: number;
+  previewMonthlyPrice: number;
+  status: 'Active' | 'Paused';
+  isCurrentlyFeatured: boolean;
+}
+interface CommercialInsights {
+  planInterest: Record<string, number>;
+  conceptInterest: Record<string, number>;
+  featuredImpressions: number;
+  featuredClicks: number;
+  featuredClickThroughPercent: number;
+  analyticsPeriodDays: number;
+}
+interface SpaceTarget {
+  id: string;
+  title: string;
+}
 
 @Component({
   selector: 'app-admin',
@@ -139,6 +164,9 @@ export class AdminPage {
   readonly spaceReports = signal<SpaceReport[]>([]);
   readonly safetyCases = signal<SafetyCase[]>([]);
   readonly analytics = signal<ExperienceAnalytics | null>(null);
+  readonly placements = signal<FeaturedPlacement[]>([]);
+  readonly commercialInsights = signal<CommercialInsights | null>(null);
+  readonly spaceTargets = signal<SpaceTarget[]>([]);
   readonly entityHistory = signal<AuditLog[]>([]);
   readonly historyTitle = signal<string | null>(null);
   readonly search = signal('');
@@ -151,6 +179,13 @@ export class AdminPage {
   readonly pageSize = 20;
   readonly rejectionReasons: Record<string, string> = {};
   readonly decisionReasons: Record<string, string> = {};
+  placementTargetType: 'Business' | 'WorkspaceOpportunity' = 'Business';
+  placementTargetId = '';
+  placementLabel = 'Featured preview';
+  placementStartsAt = '';
+  placementEndsAt = '';
+  placementPriority = 5;
+  placementPreviewPrice = 149;
   readonly filteredSafetyCases = computed(() => {
     const term = this.search().trim().toLowerCase();
     const status = this.caseStatus();
@@ -215,6 +250,7 @@ export class AdminPage {
     this.loadSpaceReports();
     this.loadSafetyCases();
     this.loadAnalytics();
+    this.loadCommercial();
   }
 
   async approve(business: Business): Promise<void> {
@@ -405,6 +441,53 @@ export class AdminPage {
       });
   }
 
+  createPlacement(): void {
+    if (!this.placementTargetId || !this.placementStartsAt || !this.placementEndsAt || !this.placementLabel.trim()) {
+      this.message.set('Choose a target, label and placement dates.');
+      return;
+    }
+    this.busyId.set('placement-create');
+    this.http
+      .post<FeaturedPlacement>(`${environment.apiUrl}/api/v1/admin/featured-placements`, {
+        targetType: this.placementTargetType,
+        targetId: this.placementTargetId,
+        label: this.placementLabel.trim(),
+        startsAtUtc: new Date(this.placementStartsAt).toISOString(),
+        endsAtUtc: new Date(this.placementEndsAt).toISOString(),
+        priority: this.placementPriority,
+        previewMonthlyPrice: this.placementPreviewPrice,
+      })
+      .subscribe({
+        next: () => {
+          this.message.set('Featured preview created. It is labelled and no billing was started.');
+          this.busyId.set(null);
+          this.loadCommercial();
+        },
+        error: () => {
+          this.message.set(
+            'The placement could not be created. Check the target, dates and three-placement fairness limit.',
+          );
+          this.busyId.set(null);
+        },
+      });
+  }
+
+  setPlacementStatus(item: FeaturedPlacement): void {
+    const status = item.status === 'Active' ? 'Paused' : 'Active';
+    this.busyId.set(item.id);
+    this.http.post(`${environment.apiUrl}/api/v1/admin/featured-placements/${item.id}/${status}`, {}).subscribe({
+      next: () => {
+        this.message.set(`Placement ${status.toLowerCase()}.`);
+        this.busyId.set(null);
+        this.loadCommercial();
+      },
+      error: () => {
+        this.message.set('The placement status could not be updated.');
+        this.busyId.set(null);
+      },
+    });
+  }
+
   private reviewBusiness(business: Business, action: 'approve' | 'reject', body: object): void {
     this.busyId.set(business.id);
     this.message.set(null);
@@ -498,6 +581,18 @@ export class AdminPage {
         next: (item) => this.analytics.set(item),
         error: () => this.message.set('Experience analytics could not be loaded.'),
       });
+  }
+
+  private loadCommercial(): void {
+    this.http
+      .get<FeaturedPlacement[]>(`${environment.apiUrl}/api/v1/admin/featured-placements`)
+      .subscribe({ next: (items) => this.placements.set(items) });
+    this.http
+      .get<CommercialInsights>(`${environment.apiUrl}/api/v1/admin/commercial-insights?periodDays=30`)
+      .subscribe({ next: (item) => this.commercialInsights.set(item) });
+    this.http
+      .get<SpaceTarget[]>(`${environment.apiUrl}/api/v1/spaces`)
+      .subscribe({ next: (items) => this.spaceTargets.set(items) });
   }
 
   private moderate(path: string, complete: () => void): void {

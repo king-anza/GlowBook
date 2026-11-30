@@ -467,6 +467,105 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Commercial.ConceptInterest", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Concept")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "Concept");
+
+                    b.ToTable("ConceptInterests");
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Commercial.FeaturedPlacement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByAdminUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("EndsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<decimal>("PreviewMonthlyPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByAdminUserId");
+
+                    b.HasIndex("TargetType", "TargetId");
+
+                    b.HasIndex("TargetType", "Status", "StartsAtUtc", "EndsAtUtc");
+
+                    b.ToTable("FeaturedPlacements", t =>
+                        {
+                            t.HasCheckConstraint("CK_FeaturedPlacement_PreviewPrice", "\"PreviewMonthlyPrice\" BETWEEN 0 AND 9999");
+
+                            t.HasCheckConstraint("CK_FeaturedPlacement_Priority", "\"Priority\" BETWEEN 1 AND 10");
+
+                            t.HasCheckConstraint("CK_FeaturedPlacement_Range", "\"StartsAtUtc\" < \"EndsAtUtc\"");
+                        });
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Commercial.PlanInterest", b =>
+                {
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Plan")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("BusinessId");
+
+                    b.ToTable("PlanInterests");
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Operations.AuditLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1762,6 +1861,33 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.Navigation("Service");
 
                     b.Navigation("StaffMember");
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Commercial.ConceptInterest", b =>
+                {
+                    b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Commercial.FeaturedPlacement", b =>
+                {
+                    b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByAdminUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Commercial.PlanInterest", b =>
+                {
+                    b.HasOne("GlowBook.Domain.Professionals.Business", null)
+                        .WithOne()
+                        .HasForeignKey("GlowBook.Domain.Commercial.PlanInterest", "BusinessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GlowBook.Domain.Operations.AuditLog", b =>

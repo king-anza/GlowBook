@@ -148,9 +148,9 @@ This is the working checklist for improving the complete customer, professional 
 
 ### Phase UX-H — Approved revenue experience
 
-- [ ] **UX-801: Promotion and featured-placement design** — Clearly labelled featured salons/opportunities, fair ranking rules, preview pricing and analytics before billing is enabled.
-- [ ] **UX-802: Subscription experience validation** — Free/Growth/Pro comparison, entitlement design and interest measurement without charging users.
-- [ ] **UX-803: Loyalty, referrals and vouchers discovery** — Transparent rules, fraud controls, expiry and accounting implications before implementation.
+- [x] **UX-801: Promotion and featured-placement design** — Clearly labelled featured salons/opportunities, fair ranking rules, preview pricing and analytics before billing is enabled.
+- [x] **UX-802: Subscription experience validation** — Free/Growth/Pro comparison, entitlement design and interest measurement without charging users.
+- [x] **UX-803: Loyalty, referrals and vouchers discovery** — Transparent rules, fraud controls, expiry and accounting implications before implementation.
 - [ ] **UX-804: Deposits and payments discovery** — Provider, refund, payout, chargeback, POPIA and regulatory design; implementation remains blocked pending explicit owner approval.
 
 ### UI/UX delivery order

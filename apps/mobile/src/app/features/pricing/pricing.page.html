@@ -1,87 +1,97 @@
 <ion-header
-  ><ion-toolbar><ion-title>Pricing lab</ion-title></ion-toolbar></ion-header
+  ><ion-toolbar><ion-title>Plans &amp; growth lab</ion-title></ion-toolbar></ion-header
 >
-<ion-content
-  ><main class="page-shell pricing-page">
+<ion-content>
+  <main class="page-shell pricing-page">
+    @if (auth.hasRole('Professional')) { <app-professional-nav /> }
     <section class="page-heading">
-      <h1>Pricing lab</h1>
-      <p>See what independent beauty professionals might pay under two Glow by LunaMay pricing models.</p>
+      <p class="eyebrow">Transparent previews · no billing</p>
+      <h1>Choose what could help you grow.</h1>
+      <p>
+        Compare today’s free workspace with concepts we are validating. Preview prices are research estimates, not
+        offers or charges.
+      </p>
     </section>
-    <section class="pricing-grid">
-      <form class="surface-card pricing-controls" (reset)="reset()">
-        <h2>Monthly assumptions</h2>
-        <label
-          >Active providers <output>{{ providers() }}</output
-          ><ion-range
-            [value]="providers()"
-            min="1"
-            max="100"
-            (ionInput)="providers.set(+$any($event).detail.value)"
-          ></ion-range
-        ></label>
-        <label
-          >Bookings per provider <output>{{ volume() }}</output
-          ><ion-range
-            [value]="volume()"
-            min="1"
-            max="60"
-            (ionInput)="volume.set(+$any($event).detail.value)"
-          ></ion-range
-        ></label>
-        <label
-          >Average booking price <output>{{ average() | currency:'ZAR':'R':'1.0-0' }}</output
-          ><ion-range
-            [value]="average()"
-            min="100"
-            max="1500"
-            step="25"
-            (ionInput)="average.set(+$any($event).detail.value)"
-          ></ion-range
-        ></label>
-        <div class="numbers">
+    @if (message()) {
+    <p class="notice" role="status">{{ message() }}</p>
+    }
+    <section class="plan-grid" aria-label="Plan comparison">
+      @for (item of plans(); track item.plan) {
+      <article class="surface-card plan-card" [class.plan-card--selected]="selectedPlan() === item.plan">
+        <div>
+          <p class="eyebrow">{{ item.available ? 'Available now' : 'Concept preview' }}</p>
+          <h2>{{ item.name }}</h2>
+        </div>
+        <p class="price">{{ item.previewMonthlyPrice | currency:'ZAR':'R':'1.0-0' }}<span>/month preview</span></p>
+        <p>{{ item.summary }}</p>
+        <ul>
+          @for (feature of item.features; track feature) {
+          <li>{{ feature }}</li>
+          }
+        </ul>
+        <p class="fine-print">{{ item.notice }}</p>
+        @if (!item.available && auth.hasRole('Professional')) {
+        <ion-button
+          expand="block"
+          fill="outline"
+          [disabled]="busy() === item.plan || selectedPlan() === item.plan"
+          (click)="registerPlanInterest(item.plan)"
+        >
+          {{ selectedPlan() === item.plan ? 'Interest registered' : 'Register interest' }}
+        </ion-button>
+        }
+      </article>
+      } @empty {
+      <article class="surface-card"><p>Loading plan comparison…</p></article>
+      }
+    </section>
+    @if (!auth.hasRole('Professional')) {
+    <p class="sign-in-note">
+      <a routerLink="/auth">Sign in as a professional</a> to register non-binding plan interest.
+    </p>
+    }
+    <section class="concept-heading">
+      <p class="eyebrow">Early discovery</p>
+      <h2>Loyalty, referral and voucher concepts</h2>
+      <p>
+        These are research cards, not live benefits. They describe the safeguards and accounting work required before
+        any implementation decision.
+      </p>
+    </section>
+    <section class="concept-grid">
+      @for (item of concepts; track item.concept) {
+      <article class="surface-card concept-card">
+        <h3>{{ item.name }}</h3>
+        <p>{{ item.benefit }}</p>
+        <dl>
           <div>
-            <label for="commission-rate">Commission rate</label
-            ><ion-input
-              id="commission-rate"
-              type="number"
-              [value]="rate()"
-              (ionInput)="rate.set(+$any($event).detail.value)"
-            ></ion-input>
+            <dt>Draft rules</dt>
+            <dd>{{ item.rules }}</dd>
           </div>
           <div>
-            <label for="monthly-subscription">Monthly subscription</label
-            ><ion-input
-              id="monthly-subscription"
-              type="number"
-              [value]="subscription()"
-              (ionInput)="subscription.set(+$any($event).detail.value)"
-            ></ion-input>
+            <dt>Fraud controls</dt>
+            <dd>{{ item.control }}</dd>
           </div>
-        </div>
-        <button type="reset" class="quiet-button">Reset assumptions</button>
-      </form>
-      <section class="surface-card pricing-results">
-        <h2>Estimated monthly revenue</h2>
-        <p>{{ providers() * volume() }} appointments worth {{ gross() | currency:'ZAR':'R':'1.0-0' }} in total.</p>
-        <div class="metric">
-          <strong>Booking commission</strong><b>{{ commission() | currency:'ZAR':'R':'1.0-0' }}</b>
-          <p>
-            {{ bookingFee() | currency:'ZAR':'R':'1.0-0' }} per appointment · {{ bookingFee() * volume() |
-            currency:'ZAR':'R':'1.0-0' }} per provider per month
-          </p>
-        </div>
-        <div class="metric">
-          <strong>Provider subscription</strong><b>{{ subscriptions() | currency:'ZAR':'R':'1.0-0' }}</b>
-          <p>{{ subscription() | currency:'ZAR':'R':'1.0-0' }} per provider per month</p>
-        </div>
-        <p class="break-even">
-          At about {{ subscription() / (bookingFee() || 1) | number:'1.0-0' }} bookings per provider per month, the two
-          models collect the same amount.
-        </p>
-        <p class="disclaimer">
-          Illustrative estimates before costs. Both models assume the same number of active providers.
-        </p>
-      </section>
+          <div>
+            <dt>Expiry</dt>
+            <dd>{{ item.expiry }}</dd>
+          </div>
+          <div>
+            <dt>Accounting</dt>
+            <dd>{{ item.accounting }}</dd>
+          </div>
+        </dl>
+        <p class="research-only">Research only — no points, referral code, voucher or balance is created.</p>
+        @if (auth.isAuthenticated()) {
+        <ion-button
+          fill="outline"
+          [disabled]="busy() === item.concept || conceptInterests().has(item.concept)"
+          (click)="registerConceptInterest(item.concept)"
+          >{{ conceptInterests().has(item.concept) ? 'Interest registered' : 'I would use this' }}</ion-button
+        >
+        } @else { <a routerLink="/auth">Sign in to register research interest</a> }
+      </article>
+      }
     </section>
-  </main></ion-content
->
+  </main>
+</ion-content>

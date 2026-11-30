@@ -53,6 +53,16 @@ describe('AdminPage', () => {
       onboardingCompletions: 0,
       retentionDays: 90,
     });
+    http.expectOne(`${environment.apiUrl}/api/v1/admin/featured-placements`).flush([]);
+    http.expectOne(`${environment.apiUrl}/api/v1/admin/commercial-insights?periodDays=30`).flush({
+      planInterest: {},
+      conceptInterest: {},
+      featuredImpressions: 0,
+      featuredClicks: 0,
+      featuredClickThroughPercent: 0,
+      analyticsPeriodDays: 30,
+    });
+    http.expectOne(`${environment.apiUrl}/api/v1/spaces`).flush([]);
     expect(page.loading()).toBe(false);
     page.rejectionReasons[business.id] = 'Registration and studio details were verified.';
 

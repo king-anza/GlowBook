@@ -23,6 +23,8 @@ using GlowBook.Application.Operations;
 using GlowBook.Infrastructure.Operations;
 using GlowBook.Application.Spaces;
 using GlowBook.Infrastructure.Spaces;
+using GlowBook.Application.Commercial;
+using GlowBook.Infrastructure.Commercial;
 
 namespace GlowBook.Infrastructure;
 
@@ -93,6 +95,7 @@ public static class DependencyInjection
         services.AddHostedService<PushNotificationDispatcher>();
         services.AddHostedService<AppointmentReminderService>();
         services.AddScoped<ISpaceService, SpaceService>();
+        services.AddScoped<ICommercialService, CommercialService>();
         return services;
     }
 }

@@ -28,7 +28,7 @@ public sealed record OpportunityDto(Guid Id, Guid BusinessId, string BusinessNam
     decimal? RateAmount, RatePeriod RatePeriod, DateOnly StartDate, DateOnly? EndDate, bool Recurring,
     bool BringOwnClients, bool ApprovalRequired, string? ImageUrl, IReadOnlyCollection<string> ImageUrls,
     int ApplicationCount, DateTime CreatedAtUtc, bool IsVerifiedParty, bool IsDemo, bool IsExpired, bool IsUrgent,
-    double? DistanceKm, bool IsSaved);
+    double? DistanceKm, bool IsSaved, bool IsFeatured = false, string? FeaturedLabel = null, DateTime? FeaturedUntilUtc = null);
 
 public sealed record ApplicationRequest([property: Required, MaxLength(1500)] string Message, [property: Url, MaxLength(2048)] string? PortfolioUrl);
 public sealed record ApplicationDto(Guid Id, Guid OpportunityId, string OpportunityTitle, Guid ApplicantUserId,

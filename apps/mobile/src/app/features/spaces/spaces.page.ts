@@ -19,6 +19,7 @@ import {
 } from '@ionic/angular';
 
 import { environment } from '../../../environments/environment';
+import { ExperienceAnalyticsService } from '../../core/analytics/experience-analytics.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { ActionGuardService } from '../../core/ui/action-guard.service';
 import { EmptyStateComponent } from '../../core/ui/empty-state.component';
@@ -64,6 +65,7 @@ import { workspaceLabels } from './space.models';
 export class SpacesPage {
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder);
+  private readonly analytics = inject(ExperienceAnalyticsService);
   readonly route = inject(ActivatedRoute);
   readonly highlightedId = this.route.snapshot.queryParamMap.get('opportunity');
   readonly auth = inject(AuthService);
@@ -110,6 +112,11 @@ export class SpacesPage {
   constructor() {
     this.load();
     if (this.auth.hasRole('Professional')) this.loadWorkspace();
+  }
+
+  view(item: SpaceOpportunity): void {
+    this.selected.set(item);
+    if (item.isFeatured) this.analytics.record('FeaturedPlacementClick', 1);
   }
 
   private loadWorkspace(): void {
@@ -159,6 +166,8 @@ export class SpacesPage {
           const items = this.showingMatches() ? matched.map((x) => x.opportunity) : (response as SpaceOpportunity[]);
           this.matches.set(Object.fromEntries(matched.map((x) => [x.opportunity.id, x])));
           this.opportunities.set(items);
+          const featuredCount = items.filter((item) => item.isFeatured).length;
+          if (featuredCount) this.analytics.record('FeaturedPlacementImpression', featuredCount);
           if (this.highlightedId) this.selected.set(items.find((item) => item.id === this.highlightedId) ?? null);
           this.loading.set(false);
         },

@@ -16,7 +16,7 @@ public sealed record SafetyCaseDto(Guid Id, string SubjectType, Guid SubjectId, 
     SafetyCaseCategory Category, SafetyCaseStatus Status, SafetyCasePriority Priority, SafetyResolution Resolution,
     string Details, string? DecisionReason, DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
 public sealed record ExperienceEventRequest(
-    [property: Required, RegularExpression("^(SearchPerformed|SearchSucceeded|SearchNoResults|SearchAbandoned|BookingStarted|BookingCompleted|OnboardingCompleted)$")] string EventType,
+    [property: Required, RegularExpression("^(SearchPerformed|SearchSucceeded|SearchNoResults|SearchAbandoned|BookingStarted|BookingCompleted|OnboardingCompleted|FeaturedPlacementImpression|FeaturedPlacementClick|PlanComparisonViewed)$")] string EventType,
     [property: Range(0, 10_000)] int Value = 0);
 public sealed record ExperienceAnalyticsPointDto(DateOnly Date, int Searches, int SuccessfulSearches, int BookingCompletions);
 public sealed record ExperienceAnalyticsDto(int PeriodDays, int Searches, int SuccessfulSearches, decimal SearchSuccessPercent,

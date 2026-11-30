@@ -1,6 +1,7 @@
 using GlowBook.Application.Discovery;
 using GlowBook.Domain.Professionals;
 using GlowBook.Domain.Reviews;
+using GlowBook.Domain.Commercial;
 using GlowBook.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -45,6 +46,11 @@ internal sealed class DiscoveryService(GlowBookDbContext db) : IDiscoveryService
         var rankedArray = ranked.ToArray();
         var total = rankedArray.Length;
         var ids = rankedArray.Select(x => x.Id).ToArray();
+        var now = DateTime.UtcNow;
+        var placements = await db.FeaturedPlacements.AsNoTracking()
+            .Where(x => x.TargetType == PlacementTargetType.Business && ids.Contains(x.TargetId) && x.Status == PlacementStatus.Active && x.StartsAtUtc <= now && x.EndsAtUtc > now)
+            .OrderByDescending(x => x.Priority).ThenBy(x => x.CreatedAtUtc)
+            .ToDictionaryAsync(x => x.TargetId, ct);
         var distances = rankedArray.ToDictionary(x => x.Id, x => x.DistanceKm);
         var businesses = (await db.Businesses.AsNoTracking().Include(x => x.Locations).Include(x => x.PortfolioImages).Where(x => ids.Contains(x.Id)).ToArrayAsync(ct)).ToDictionary(x => x.Id);
         var ratings = await db.Reviews.AsNoTracking()
@@ -59,7 +65,7 @@ internal sealed class DiscoveryService(GlowBookDbContext db) : IDiscoveryService
         var availabilityByBusiness = weeklyAvailability.GroupBy(x => x.BusinessId)
             .ToDictionary(x => x.Key, x => x.Select(item => item.DayOfWeek).Distinct().ToArray());
         var items = new List<BusinessSummaryDto>();
-        foreach (var id in ids) { var business = businesses[id]; var offerings = await db.ServiceOfferings.AsNoTracking().Where(o => o.Service.BusinessId == business.Id && o.IsActive && o.Service.IsActive && o.StaffMember.IsActive && o.StaffMember.AcceptingBookings && o.BusinessLocation.IsActive).Include(o => o.Service).ThenInclude(s => s.Category).ToArrayAsync(ct); var location = business.Locations.Single(x => x.IsPrimary && x.IsActive); var rating = ratings.GetValueOrDefault(business.Id); var availableDays = availabilityByBusiness.GetValueOrDefault(business.Id, []); var coverImage = business.PortfolioImages.Where(x => x.Status == PortfolioImageStatus.Active && x.ConsentConfirmedAtUtc != null).OrderBy(x => x.DisplayOrder).Select(x => x.ImageUrl).FirstOrDefault(); items.Add(new(business.Id, business.TradingName, business.Description, location.City, location.Suburb, location.Province, business.IsDemo, coverImage, offerings.Min(x => x.Price), offerings.Select(x => x.Service.Category.Name).Distinct().ToArray(), (decimal)(rating?.Average ?? 0), rating?.Count ?? 0, NextAvailableDate(availableDays), distances[id])); }
+        foreach (var id in ids) { var business = businesses[id]; var offerings = await db.ServiceOfferings.AsNoTracking().Where(o => o.Service.BusinessId == business.Id && o.IsActive && o.Service.IsActive && o.StaffMember.IsActive && o.StaffMember.AcceptingBookings && o.BusinessLocation.IsActive).Include(o => o.Service).ThenInclude(s => s.Category).ToArrayAsync(ct); var location = business.Locations.Single(x => x.IsPrimary && x.IsActive); var rating = ratings.GetValueOrDefault(business.Id); var availableDays = availabilityByBusiness.GetValueOrDefault(business.Id, []); var coverImage = business.PortfolioImages.Where(x => x.Status == PortfolioImageStatus.Active && x.ConsentConfirmedAtUtc != null).OrderBy(x => x.DisplayOrder).Select(x => x.ImageUrl).FirstOrDefault(); var placement = placements.GetValueOrDefault(id); items.Add(new(business.Id, business.TradingName, business.Description, location.City, location.Suburb, location.Province, business.IsDemo, coverImage, offerings.Min(x => x.Price), offerings.Select(x => x.Service.Category.Name).Distinct().ToArray(), (decimal)(rating?.Average ?? 0), rating?.Count ?? 0, NextAvailableDate(availableDays), distances[id], placement is not null, placement?.Label, placement?.EndsAtUtc)); }
         var sort = request.Sort?.Trim().ToLowerInvariant();
         IEnumerable<BusinessSummaryDto> ordered = sort switch
         {
@@ -70,6 +76,8 @@ internal sealed class DiscoveryService(GlowBookDbContext db) : IDiscoveryService
             _ when useLocation => items.OrderBy(x => x.DistanceKm ?? double.MaxValue).ThenByDescending(x => x.AverageRating).ThenBy(x => x.TradingName),
             _ => items.OrderByDescending(x => x.AverageRating).ThenByDescending(x => x.ReviewCount).ThenBy(x => x.NextAvailableDate ?? DateOnly.MaxValue).ThenBy(x => x.TradingName)
         };
+        // Featured status creates a clearly labelled tier; the selected organic ordering remains unchanged inside each tier.
+        ordered = ordered.OrderByDescending(x => x.IsFeatured);
         return new(ordered.Skip((page - 1) * size).Take(size).ToArray(), page, size, total);
     }
 

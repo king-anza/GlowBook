@@ -38,6 +38,9 @@ interface BusinessSummary {
   reviewCount: number;
   nextAvailableDate: string | null;
   distanceKm: number | null;
+  isFeatured: boolean;
+  featuredLabel: string | null;
+  featuredUntilUtc: string | null;
 }
 interface Page {
   items: BusinessSummary[];
@@ -152,6 +155,8 @@ export class DiscoveryPage implements OnDestroy {
         this.totalCount.set(result.totalCount);
         this.analytics.record('SearchPerformed');
         this.analytics.record(result.totalCount > 0 ? 'SearchSucceeded' : 'SearchNoResults', result.totalCount);
+        const featuredCount = result.items.filter((item) => item.isFeatured).length;
+        if (featuredCount) this.analytics.record('FeaturedPlacementImpression', featuredCount);
         this.searchRecorded = true;
         this.loading.set(false);
       },
@@ -162,8 +167,9 @@ export class DiscoveryPage implements OnDestroy {
     });
   }
 
-  openBusiness(): void {
+  openBusiness(business?: BusinessSummary): void {
     this.openedBusiness = true;
+    if (business?.isFeatured) this.analytics.record('FeaturedPlacementClick', 1);
   }
 
   clearSearch(): void {
