@@ -94,6 +94,9 @@ export class BusinessDetailPage {
     this.loadBusiness();
     this.loadReviews();
     if (this.auth.isAuthenticated()) {
+      this.http
+        .put(`${environment.apiUrl}/api/v1/discovery/recent/${this.businessId}`, {})
+        .subscribe({ error: () => undefined });
       this.http.get<string[]>(`${environment.apiUrl}/api/v1/safety/blocks/businesses`).subscribe({
         next: (items) => this.blocked.set(items.includes(this.businessId)),
         error: () => undefined,

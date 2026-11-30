@@ -63,6 +63,7 @@ describe('AdminPage', () => {
       analyticsPeriodDays: 30,
     });
     http.expectOne(`${environment.apiUrl}/api/v1/spaces`).flush([]);
+    http.expectOne(`${environment.apiUrl}/api/v1/admin/discovery-collections`).flush([]);
     expect(page.loading()).toBe(false);
     page.rejectionReasons[business.id] = 'Registration and studio details were verified.';
 

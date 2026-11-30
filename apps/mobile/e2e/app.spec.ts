@@ -207,6 +207,54 @@ test('labels featured discovery and explains no-charge growth concepts', async (
   await expect(page.getByText(/no points, referral code, voucher or balance/i).first()).toBeVisible();
 });
 
+test('offers an optional map view and transparent discovery collections', async ({ page }) => {
+  const salon = {
+    id: 'mapped-salon',
+    tradingName: 'Mapped Glow',
+    description: 'Hair and beauty',
+    city: 'Gqeberha',
+    suburb: 'Walmer',
+    province: 'Eastern Cape',
+    isDemo: false,
+    coverImageUrl: null,
+    fromPrice: 300,
+    categories: ['Hair'],
+    averageRating: 4.9,
+    reviewCount: 8,
+    nextAvailableDate: '2026-12-01',
+    distanceKm: null,
+    isFeatured: false,
+    featuredLabel: null,
+    featuredUntilUtc: null,
+    latitude: -33.98,
+    longitude: 25.59,
+  };
+  await page.route('**/api/v1/categories', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/v1/businesses?**', (route) =>
+    route.fulfill({ json: { page: 1, pageSize: 20, totalCount: 1, items: [salon] } }),
+  );
+  await page.route('**/api/v1/discovery/collections', (route) =>
+    route.fulfill({
+      json: [
+        {
+          slug: 'popular-nearby',
+          title: 'Popular nearby',
+          description: 'Well-reviewed salons.',
+          selectionRule: 'Sorted by verified review count, then rating.',
+          items: [salon],
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/v1/experience-events', (route) => route.fulfill({ status: 202 }));
+  await page.goto('/home');
+  await expect(page.getByRole('heading', { name: 'Discovery collections' })).toBeVisible();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Salon map-style view' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Mapped Glow, Walmer' })).toBeVisible();
+  await expect(page.getByText(/No map provider or tracking service/i)).toBeVisible();
+});
+
 test('guides professionals through nine persisted setup steps', async ({ page }) => {
   await page.route('**/api/v1/professional/onboarding', (route) =>
     route.fulfill({

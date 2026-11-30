@@ -7,6 +7,7 @@ using GlowBook.Domain.Reviews;
 using GlowBook.Domain.Operations;
 using GlowBook.Domain.Spaces;
 using GlowBook.Domain.Commercial;
+using GlowBook.Domain.Discovery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +47,10 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
     public DbSet<FeaturedPlacement> FeaturedPlacements => Set<FeaturedPlacement>();
     public DbSet<PlanInterest> PlanInterests => Set<PlanInterest>();
     public DbSet<ConceptInterest> ConceptInterests => Set<ConceptInterest>();
+    public DbSet<SavedBusiness> SavedBusinesses => Set<SavedBusiness>();
+    public DbSet<RecentlyViewedBusiness> RecentlyViewedBusinesses => Set<RecentlyViewedBusiness>();
+    public DbSet<CuratedDiscoveryCollection> CuratedDiscoveryCollections => Set<CuratedDiscoveryCollection>();
+    public DbSet<CuratedDiscoveryCollectionBusiness> CuratedDiscoveryCollectionBusinesses => Set<CuratedDiscoveryCollectionBusiness>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -255,6 +260,36 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
             entity.HasKey(x => new { x.UserId, x.Concept });
             entity.Property(x => x.Concept).HasConversion<string>().HasMaxLength(20);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<SavedBusiness>(entity =>
+        {
+            entity.HasKey(x => new { x.UserId, x.BusinessId });
+            entity.HasIndex(x => new { x.UserId, x.CreatedAtUtc });
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Business>().WithMany().HasForeignKey(x => x.BusinessId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<RecentlyViewedBusiness>(entity =>
+        {
+            entity.HasKey(x => new { x.UserId, x.BusinessId });
+            entity.HasIndex(x => new { x.UserId, x.ViewedAtUtc });
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Business>().WithMany().HasForeignKey(x => x.BusinessId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<CuratedDiscoveryCollection>(entity =>
+        {
+            entity.Property(x => x.Title).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(240).IsRequired();
+            entity.Property(x => x.Slug).HasMaxLength(90).IsRequired();
+            entity.HasIndex(x => x.Slug).IsUnique();
+            entity.HasIndex(x => new { x.IsActive, x.StartsAtUtc, x.EndsAtUtc });
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.CreatedByAdminUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<CuratedDiscoveryCollectionBusiness>(entity =>
+        {
+            entity.HasKey(x => new { x.CollectionId, x.BusinessId });
+            entity.HasIndex(x => new { x.CollectionId, x.DisplayOrder }).IsUnique();
+            entity.HasOne(x => x.Collection).WithMany(x => x.Businesses).HasForeignKey(x => x.CollectionId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Business>().WithMany().HasForeignKey(x => x.BusinessId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<WorkspaceOpportunity>(entity =>
         {

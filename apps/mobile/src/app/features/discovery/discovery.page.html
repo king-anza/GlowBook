@@ -53,6 +53,10 @@
         <ion-button type="button" fill="clear" (click)="clearCurrentLocation()">Clear location</ion-button>
         }
       </div>
+      <p class="location-explainer">
+        Location is optional. If you allow it, Glow uses the coordinates only for this search and does not save them.
+        You can always type a city or suburb instead.
+      </p>
       @if (locationMessage()) {
       <p class="section-copy" role="status">{{ locationMessage() }}</p>
       }
@@ -132,6 +136,54 @@
       }
     </form>
 
+    @if (collections().length) {
+    <section class="discovery-collections" aria-labelledby="collections-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Ways to explore</p>
+          <h2 id="collections-title">Discovery collections</h2>
+        </div>
+      </div>
+      @for (collection of collections(); track collection.slug) {
+      <article class="collection-row">
+        <div>
+          <h3>{{ collection.title }}</h3>
+          <p>{{ collection.description }}</p>
+          <details>
+            <summary>Why these salons?</summary>
+            <p>{{ collection.selectionRule }}</p>
+          </details>
+        </div>
+        <div class="collection-track">
+          @for (business of collection.items; track business.id) {
+          <a class="collection-card" [routerLink]="['/businesses', business.id]" (click)="openBusiness(business)"
+            ><strong>{{ business.tradingName }}</strong
+            ><span>{{ business.suburb }} · From {{ business.fromPrice | currency:'ZAR':'R':'1.0-0' }}</span></a
+          >
+          }
+        </div>
+      </article>
+      }
+    </section>
+    } @if (auth.isAuthenticated() && recent().length) {
+    <section class="recent-row" aria-labelledby="recent-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="recent-title">Recently viewed</h2>
+          <p>Private to your account and synced across devices.</p>
+        </div>
+        <button type="button" class="studio-action" (click)="clearRecent()">Clear history</button>
+      </div>
+      <div class="collection-track">
+        @for (business of recent(); track business.id) {
+        <a class="collection-card" [routerLink]="['/businesses', business.id]"
+          ><strong>{{ business.tradingName }}</strong><span>{{ business.suburb }}</span></a
+        >
+        }
+      </div>
+    </section>
+    }
+
     <section aria-labelledby="results-title">
       <div class="section-heading">
         <div>
@@ -148,6 +200,10 @@
             <option value="availability">Earliest available</option>
           </select>
         </label>
+        <div class="view-toggle" role="group" aria-label="Result view">
+          <button type="button" [attr.aria-pressed]="viewMode() === 'list'" (click)="viewMode.set('list')">List</button
+          ><button type="button" [attr.aria-pressed]="viewMode() === 'map'" (click)="viewMode.set('map')">Map</button>
+        </div>
       </div>
       @if (categories().length) {
       <div class="chip-row chip-row--discover" aria-label="Filter by category">
@@ -184,7 +240,7 @@
         </ion-button>
       </div>
       } @if (loading()) {
-      <div class="card-grid card-grid--three">
+      <div class="card-grid card-grid--three" [hidden]="viewMode() !== 'list'">
         @for (item of [1, 2, 3]; track item) {
         <article class="skeleton-card skeleton-layout" aria-hidden="true">
           <div class="skeleton skeleton--media"></div>
@@ -266,6 +322,16 @@
             </p>
             }
             <div class="studio-card__actions">
+              @if (auth.isAuthenticated()) {
+              <button
+                class="studio-action"
+                type="button"
+                [attr.aria-pressed]="savedIds().has(business.id)"
+                (click)="toggleSaved(business)"
+              >
+                {{ savedIds().has(business.id) ? '♥ Saved' : '♡ Save' }}
+              </button>
+              }
               <button
                 class="studio-action"
                 type="button"
@@ -295,7 +361,29 @@
         />
         }
       </div>
-      @if (totalCount() > pageSize) {
+      @if (viewMode() === 'map') {
+      <div class="salon-map" role="region" aria-label="Salon map-style view">
+        <p class="salon-map__area">
+          {{ locationCoordinates() ? 'Current search radius' : (city || suburb || province || 'South Africa') }}
+        </p>
+        @for (business of sortedBusinesses(); track business.id) { @if (business.latitude !== null && business.longitude
+        !== null) {
+        <a
+          class="salon-map__pin"
+          [style.left.%]="mapLeft(business)"
+          [style.top.%]="mapTop(business)"
+          [routerLink]="['/businesses', business.id]"
+          [attr.aria-label]="business.tradingName + ', ' + business.suburb"
+          ><span aria-hidden="true">●</span><strong>{{ business.tradingName }}</strong></a
+        >
+        } } @empty {
+        <p>No mapped salons match this search. Switch to List or try another area.</p>
+        }
+      </div>
+      <p class="map-note">
+        Map positions use the business’s public location. No map provider or tracking service is loaded.
+      </p>
+      } @if (totalCount() > pageSize) {
       <nav class="pagination" aria-label="Search result pages">
         <ion-button fill="outline" [disabled]="currentPage() === 1" (click)="previousPage()">Previous</ion-button>
         <span>Page {{ currentPage() }} · {{ totalCount() }} businesses</span>

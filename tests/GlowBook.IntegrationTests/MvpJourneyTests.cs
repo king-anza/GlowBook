@@ -10,6 +10,7 @@ using GlowBook.Application.Reviews;
 using GlowBook.Application.Operations;
 using GlowBook.Application.Spaces;
 using GlowBook.Application.Commercial;
+using GlowBook.Application.Discovery;
 using GlowBook.Domain.Bookings;
 using GlowBook.Infrastructure.Identity;
 using GlowBook.Infrastructure.Persistence;
@@ -139,6 +140,8 @@ public sealed class MvpJourneyTests
         var spacePlacement = await PostAsync<PlacementDto>(client, "/api/v1/admin/featured-placements", new { targetType = "WorkspaceOpportunity", targetId = opportunity.Id, label = "Workspace spotlight", startsAtUtc = starts, endsAtUtc = ends, priority = 5, previewMonthlyPrice = 99m });
         Assert.True(salonPlacement.IsCurrentlyFeatured);
         Assert.True(spacePlacement.IsCurrentlyFeatured);
+        var curatedCollection = await PostAsync<CuratedCollectionDto>(client, "/api/v1/admin/discovery-collections", new { title = "Summer glow", description = "Seasonal approved salons", startsAtUtc = starts, endsAtUtc = ends, businessIds = new[] { business.Id } });
+        Assert.True(curatedCollection.IsActive);
 
         client.DefaultRequestHeaders.Authorization = null;
         var opportunities = await client.GetFromJsonAsync<List<OpportunityDto>>("/api/v1/spaces?latitude=-26.10&longitude=28.05");
@@ -206,6 +209,8 @@ public sealed class MvpJourneyTests
         Assert.Equal("Featured preview", discoveredBusiness.FeaturedLabel);
         Assert.Equal(0, discoveredBusiness.AverageRating);
         Assert.Equal(0, discoveredBusiness.ReviewCount);
+        var collections = await client.GetFromJsonAsync<List<DiscoveryCollectionDto>>("/api/v1/discovery/collections");
+        Assert.Contains(collections!, x => x.Slug == curatedCollection.Slug && x.Items.Any(item => item.Id == business.Id));
         var outsidePriceRange = await client.GetFromJsonAsync<PagedBusinesses>($"/api/v1/businesses?minPrice=300&maxPrice=500&page=1&pageSize=20");
         Assert.NotNull(outsidePriceRange);
         Assert.Equal(0, outsidePriceRange.TotalCount);
@@ -213,6 +218,12 @@ public sealed class MvpJourneyTests
         Assert.NotNull(slots); Assert.True(slots.Count >= 2);
 
         Authorize(client, customerToken);
+        await SuccessAsync(client.PutAsJsonAsync($"/api/v1/discovery/saved/{business.Id}", new { }));
+        var savedBusinesses = await client.GetFromJsonAsync<List<Guid>>("/api/v1/discovery/saved");
+        Assert.Equal(business.Id, Assert.Single(savedBusinesses!));
+        await SuccessAsync(client.PutAsJsonAsync($"/api/v1/discovery/recent/{business.Id}", new { }));
+        var recentBusinesses = await client.GetFromJsonAsync<List<BusinessSummaryDto>>("/api/v1/discovery/recent");
+        Assert.Equal(business.Id, Assert.Single(recentBusinesses!).Id);
         await SuccessAsync(client.PutAsJsonAsync("/api/v1/commercial/concept-interests/Loyalty", new { }));
         await SuccessAsync(client.PutAsJsonAsync("/api/v1/commercial/concept-interests/Loyalty", new { }));
         var conceptInterests = await client.GetFromJsonAsync<List<GlowBook.Domain.Commercial.CommercialConcept>>("/api/v1/commercial/concept-interests");

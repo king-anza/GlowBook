@@ -284,6 +284,72 @@
       }
     </section>
 
+    <h2 class="section-title">Seasonal discovery collections</h2>
+    <p class="section-copy">
+      Curated collections show their editorial selection rule publicly and include approved salons only.
+    </p>
+    <section class="surface-card">
+      <div class="admin-tools">
+        <ion-item class="field"
+          ><ion-input label="Collection title" labelPlacement="stacked" maxlength="80" [(ngModel)]="collectionTitle"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-textarea
+            label="Short description"
+            labelPlacement="stacked"
+            maxlength="240"
+            [(ngModel)]="collectionDescription"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-input label="Starts" labelPlacement="stacked" type="datetime-local" [(ngModel)]="collectionStartsAt"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-input
+            label="Ends (maximum 120 days)"
+            labelPlacement="stacked"
+            type="datetime-local"
+            [(ngModel)]="collectionEndsAt"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-select
+            label="Approved salons (up to 12)"
+            labelPlacement="stacked"
+            multiple="true"
+            [(ngModel)]="collectionBusinessIds"
+            >@for (business of managedBusinesses(); track business.id) { @if (business.status === 'Approved') {
+            <ion-select-option [value]="business.id">{{ business.tradingName }}</ion-select-option> } }</ion-select
+          ></ion-item
+        >
+      </div>
+      <ion-button [disabled]="busyId() === 'collection-create'" (click)="createCuratedCollection()"
+        >Create collection</ion-button
+      >
+    </section>
+    <section class="card-grid">
+      @for (collection of curatedCollections(); track collection.id) {
+      <article class="surface-card">
+        <div class="admin-row__top">
+          <h3>{{ collection.title }}</h3>
+          <span class="status-badge">{{ collection.isActive ? 'Active' : 'Paused' }}</span>
+        </div>
+        <p>{{ collection.description }}</p>
+        <p class="section-copy">
+          {{ collection.businessIds.length }} salons · {{ collection.startsAtUtc | date:'mediumDate' }} – {{
+          collection.endsAtUtc | date:'mediumDate' }}
+        </p>
+        <ion-button
+          size="small"
+          fill="outline"
+          [disabled]="busyId() === collection.id"
+          (click)="setCollectionActive(collection)"
+          >{{ collection.isActive ? 'Pause' : 'Activate' }}</ion-button
+        >
+      </article>
+      } @empty {
+      <div class="empty-state">No seasonal collections yet.</div>
+      }
+    </section>
+
     <section class="surface-card">
       <h2 class="section-title" style="margin-top: 0">Demonstration marketplace</h2>
       <p class="section-copy">

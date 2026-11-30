@@ -566,6 +566,115 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.ToTable("PlanInterests");
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Discovery.CuratedDiscoveryCollection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByAdminUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<DateTime>("EndsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(90)
+                        .HasColumnType("character varying(90)");
+
+                    b.Property<DateTime>("StartsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByAdminUserId");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.HasIndex("IsActive", "StartsAtUtc", "EndsAtUtc");
+
+                    b.ToTable("CuratedDiscoveryCollections");
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Discovery.CuratedDiscoveryCollectionBusiness", b =>
+                {
+                    b.Property<Guid>("CollectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("CollectionId", "BusinessId");
+
+                    b.HasIndex("BusinessId");
+
+                    b.HasIndex("CollectionId", "DisplayOrder")
+                        .IsUnique();
+
+                    b.ToTable("CuratedDiscoveryCollectionBusinesses");
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Discovery.RecentlyViewedBusiness", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ViewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "BusinessId");
+
+                    b.HasIndex("BusinessId");
+
+                    b.HasIndex("UserId", "ViewedAtUtc");
+
+                    b.ToTable("RecentlyViewedBusinesses");
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Discovery.SavedBusiness", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "BusinessId");
+
+                    b.HasIndex("BusinessId");
+
+                    b.HasIndex("UserId", "CreatedAtUtc");
+
+                    b.ToTable("SavedBusinesses");
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Operations.AuditLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1890,6 +1999,62 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Discovery.CuratedDiscoveryCollection", b =>
+                {
+                    b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByAdminUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Discovery.CuratedDiscoveryCollectionBusiness", b =>
+                {
+                    b.HasOne("GlowBook.Domain.Professionals.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GlowBook.Domain.Discovery.CuratedDiscoveryCollection", "Collection")
+                        .WithMany("Businesses")
+                        .HasForeignKey("CollectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Collection");
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Discovery.RecentlyViewedBusiness", b =>
+                {
+                    b.HasOne("GlowBook.Domain.Professionals.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Discovery.SavedBusiness", b =>
+                {
+                    b.HasOne("GlowBook.Domain.Professionals.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Operations.AuditLog", b =>
                 {
                     b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
@@ -2167,6 +2332,11 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("GlowBook.Domain.Catalogue.Service", b =>
                 {
                     b.Navigation("Offerings");
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Discovery.CuratedDiscoveryCollection", b =>
+                {
+                    b.Navigation("Businesses");
                 });
 
             modelBuilder.Entity("GlowBook.Domain.Professionals.Business", b =>

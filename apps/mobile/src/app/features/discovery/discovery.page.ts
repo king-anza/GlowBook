@@ -41,6 +41,15 @@ interface BusinessSummary {
   isFeatured: boolean;
   featuredLabel: string | null;
   featuredUntilUtc: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+interface DiscoveryCollection {
+  slug: string;
+  title: string;
+  description: string;
+  selectionRule: string;
+  items: BusinessSummary[];
 }
 interface Page {
   items: BusinessSummary[];
@@ -81,13 +90,17 @@ export class DiscoveryPage implements OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly analytics = inject(ExperienceAnalyticsService);
-  private readonly auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   private readonly blockedBusinessIds = signal<ReadonlySet<string>>(new Set());
   private searchRecorded = false;
   private openedBusiness = false;
   readonly selected = signal<BusinessSummary[]>([]);
   readonly comparisonOpen = signal(false);
   readonly businesses = signal<BusinessSummary[]>([]);
+  readonly collections = signal<DiscoveryCollection[]>([]);
+  readonly savedIds = signal<ReadonlySet<string>>(new Set());
+  readonly recent = signal<BusinessSummary[]>([]);
+  readonly viewMode = signal<'list' | 'map'>('list');
   readonly sortedBusinesses = computed(() => this.businesses());
   readonly categories = signal<Category[]>([]);
   readonly currentPage = signal(1);
@@ -114,6 +127,7 @@ export class DiscoveryPage implements OnDestroy {
       .get<Category[]>(`${environment.apiUrl}/api/v1/categories`)
       .subscribe((items) => this.categories.set(items));
     if (this.auth.isAuthenticated()) {
+      this.loadPersonalDiscovery();
       this.http.get<string[]>(`${environment.apiUrl}/api/v1/safety/blocks/businesses`).subscribe({
         next: (ids) => {
           this.blockedBusinessIds.set(new Set(ids));
@@ -122,6 +136,7 @@ export class DiscoveryPage implements OnDestroy {
         error: () => this.load(this.currentPage()),
       });
     } else this.load(this.currentPage());
+    this.loadCollections();
   }
   ngOnDestroy(): void {
     if (this.searchRecorded && !this.openedBusiness) this.analytics.record('SearchAbandoned');
@@ -172,6 +187,52 @@ export class DiscoveryPage implements OnDestroy {
     if (business?.isFeatured) this.analytics.record('FeaturedPlacementClick', 1);
   }
 
+  toggleSaved(business: BusinessSummary): void {
+    if (!this.auth.isAuthenticated()) return;
+    const saved = this.savedIds().has(business.id);
+    const request = saved
+      ? this.http.delete(`${environment.apiUrl}/api/v1/discovery/saved/${business.id}`)
+      : this.http.put(`${environment.apiUrl}/api/v1/discovery/saved/${business.id}`, {});
+    request.subscribe({
+      next: () =>
+        this.savedIds.update((ids) => {
+          const next = new Set(ids);
+          if (saved) next.delete(business.id);
+          else next.add(business.id);
+          return next;
+        }),
+    });
+  }
+
+  clearRecent(): void {
+    this.http.delete(`${environment.apiUrl}/api/v1/discovery/recent`).subscribe({ next: () => this.recent.set([]) });
+  }
+
+  mapLeft(item: BusinessSummary): number {
+    return Math.max(5, Math.min(95, (((item.longitude ?? 24.5) - 16) / 17) * 90 + 5));
+  }
+  mapTop(item: BusinessSummary): number {
+    return Math.max(8, Math.min(92, (((item.latitude ?? -29) + 22) / -13) * 84 + 8));
+  }
+
+  private loadPersonalDiscovery(): void {
+    this.http
+      .get<string[]>(`${environment.apiUrl}/api/v1/discovery/saved`)
+      .subscribe({ next: (ids) => this.savedIds.set(new Set(ids)) });
+    this.http
+      .get<BusinessSummary[]>(`${environment.apiUrl}/api/v1/discovery/recent`)
+      .subscribe({ next: (items) => this.recent.set(items) });
+  }
+
+  private loadCollections(): void {
+    let params = new HttpParams();
+    const location = this.locationCoordinates();
+    if (location) params = params.set('latitude', location.latitude).set('longitude', location.longitude);
+    this.http
+      .get<DiscoveryCollection[]>(`${environment.apiUrl}/api/v1/discovery/collections`, { params })
+      .subscribe({ next: (items) => this.collections.set(items), error: () => this.collections.set([]) });
+  }
+
   clearSearch(): void {
     this.search = '';
     this.categoryId = '';
@@ -204,6 +265,7 @@ export class DiscoveryPage implements OnDestroy {
         this.locating.set(false);
         this.locationMessage.set(`Showing salons within ${this.radiusKm} km of your current location.`);
         this.load();
+        this.loadCollections();
       },
       (error) => {
         this.locating.set(false);
@@ -221,6 +283,7 @@ export class DiscoveryPage implements OnDestroy {
     this.locationCoordinates.set(null);
     this.locationMessage.set('Current location cleared. You can search by city or suburb.');
     this.load();
+    this.loadCollections();
   }
   selectCategory(categoryId: string): void {
     this.categoryId = categoryId;

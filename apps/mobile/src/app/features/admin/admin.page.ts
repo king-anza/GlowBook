@@ -131,6 +131,16 @@ interface SpaceTarget {
   id: string;
   title: string;
 }
+interface CuratedCollection {
+  id: string;
+  title: string;
+  description: string;
+  slug: string;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  isActive: boolean;
+  businessIds: string[];
+}
 
 @Component({
   selector: 'app-admin',
@@ -167,6 +177,7 @@ export class AdminPage {
   readonly placements = signal<FeaturedPlacement[]>([]);
   readonly commercialInsights = signal<CommercialInsights | null>(null);
   readonly spaceTargets = signal<SpaceTarget[]>([]);
+  readonly curatedCollections = signal<CuratedCollection[]>([]);
   readonly entityHistory = signal<AuditLog[]>([]);
   readonly historyTitle = signal<string | null>(null);
   readonly search = signal('');
@@ -186,6 +197,11 @@ export class AdminPage {
   placementEndsAt = '';
   placementPriority = 5;
   placementPreviewPrice = 149;
+  collectionTitle = '';
+  collectionDescription = '';
+  collectionStartsAt = '';
+  collectionEndsAt = '';
+  collectionBusinessIds: string[] = [];
   readonly filteredSafetyCases = computed(() => {
     const term = this.search().trim().toLowerCase();
     const status = this.caseStatus();
@@ -251,6 +267,7 @@ export class AdminPage {
     this.loadSafetyCases();
     this.loadAnalytics();
     this.loadCommercial();
+    this.loadCuratedCollections();
   }
 
   async approve(business: Business): Promise<void> {
@@ -488,6 +505,58 @@ export class AdminPage {
     });
   }
 
+  createCuratedCollection(): void {
+    if (
+      !this.collectionTitle.trim() ||
+      !this.collectionDescription.trim() ||
+      !this.collectionStartsAt ||
+      !this.collectionEndsAt ||
+      !this.collectionBusinessIds.length
+    ) {
+      this.message.set('Complete the collection details and choose at least one approved salon.');
+      return;
+    }
+    this.busyId.set('collection-create');
+    this.http
+      .post<CuratedCollection>(`${environment.apiUrl}/api/v1/admin/discovery-collections`, {
+        title: this.collectionTitle.trim(),
+        description: this.collectionDescription.trim(),
+        startsAtUtc: new Date(this.collectionStartsAt).toISOString(),
+        endsAtUtc: new Date(this.collectionEndsAt).toISOString(),
+        businessIds: this.collectionBusinessIds,
+      })
+      .subscribe({
+        next: () => {
+          this.message.set('Seasonal discovery collection created.');
+          this.busyId.set(null);
+          this.collectionTitle = '';
+          this.collectionDescription = '';
+          this.collectionBusinessIds = [];
+          this.loadCuratedCollections();
+        },
+        error: () => {
+          this.message.set('The collection could not be created. Check its dates and approved salons.');
+          this.busyId.set(null);
+        },
+      });
+  }
+
+  setCollectionActive(item: CuratedCollection): void {
+    this.busyId.set(item.id);
+    this.http
+      .post(`${environment.apiUrl}/api/v1/admin/discovery-collections/${item.id}/${!item.isActive}`, {})
+      .subscribe({
+        next: () => {
+          this.busyId.set(null);
+          this.loadCuratedCollections();
+        },
+        error: () => {
+          this.busyId.set(null);
+          this.message.set('The collection status could not be changed.');
+        },
+      });
+  }
+
   private reviewBusiness(business: Business, action: 'approve' | 'reject', body: object): void {
     this.busyId.set(business.id);
     this.message.set(null);
@@ -593,6 +662,12 @@ export class AdminPage {
     this.http
       .get<SpaceTarget[]>(`${environment.apiUrl}/api/v1/spaces`)
       .subscribe({ next: (items) => this.spaceTargets.set(items) });
+  }
+
+  private loadCuratedCollections(): void {
+    this.http
+      .get<CuratedCollection[]>(`${environment.apiUrl}/api/v1/admin/discovery-collections`)
+      .subscribe({ next: (items) => this.curatedCollections.set(items) });
   }
 
   private moderate(path: string, complete: () => void): void {

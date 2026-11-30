@@ -231,6 +231,14 @@ professional.MapGet("/calendar", async (DateOnly from, DateOnly to, Guid? staffI
 app.MapGet("/api/v1/staff/{staffId:guid}/availability", (Guid staffId, Guid offeringId, DateOnly from, DateOnly to, IAvailabilityService service, CancellationToken ct) => service.SlotsAsync(staffId, offeringId, from, to, ct));
 app.MapGet("/api/v1/businesses", (string? search, Guid? categoryId, string? province, string? city, string? suburb, decimal? minPrice, decimal? maxPrice, double? latitude, double? longitude, double? radiusKm, string? sort, int page, int pageSize, IDiscoveryService service, CancellationToken ct) => service.SearchAsync(new DiscoveryQuery(search, categoryId, province, city, suburb, minPrice, maxPrice, latitude, longitude, radiusKm, sort, page == 0 ? 1 : page, pageSize == 0 ? 20 : pageSize), ct));
 app.MapGet("/api/v1/businesses/{id:guid}", async (Guid id, IDiscoveryService service, CancellationToken ct) => await service.DetailAsync(id, ct) is { } business ? Results.Ok(business) : Results.NotFound());
+app.MapGet("/api/v1/discovery/collections", (double? latitude, double? longitude, IDiscoveryService service, CancellationToken ct) => service.CollectionsAsync(latitude, longitude, ct));
+var discoveryAccount = app.MapGroup("/api/v1/discovery").RequireAuthorization();
+discoveryAccount.MapGet("/saved", (ClaimsPrincipal user, IDiscoveryService service, CancellationToken ct) => service.SavedIdsAsync(UserId(user), ct));
+discoveryAccount.MapPut("/saved/{businessId:guid}", async (Guid businessId, ClaimsPrincipal user, IDiscoveryService service, CancellationToken ct) => await service.SaveAsync(UserId(user), businessId, ct) ? Results.NoContent() : Results.NotFound());
+discoveryAccount.MapDelete("/saved/{businessId:guid}", async (Guid businessId, ClaimsPrincipal user, IDiscoveryService service, CancellationToken ct) => await service.UnsaveAsync(UserId(user), businessId, ct) ? Results.NoContent() : Results.NotFound());
+discoveryAccount.MapGet("/recent", (ClaimsPrincipal user, IDiscoveryService service, CancellationToken ct) => service.RecentlyViewedAsync(UserId(user), ct));
+discoveryAccount.MapPut("/recent/{businessId:guid}", async (Guid businessId, ClaimsPrincipal user, IDiscoveryService service, CancellationToken ct) => await service.RecordViewAsync(UserId(user), businessId, ct) ? Results.NoContent() : Results.NotFound());
+discoveryAccount.MapDelete("/recent", async (ClaimsPrincipal user, IDiscoveryService service, CancellationToken ct) => { await service.ClearRecentlyViewedAsync(UserId(user), ct); return Results.NoContent(); });
 
 var customer = app.MapGroup("/api/v1/bookings").RequireAuthorization(policy => policy.RequireRole("Customer"));
 customer.MapPost("/", async (CreateBookingRequest request, ClaimsPrincipal user, IBookingService service, CancellationToken ct) => await service.CreateAsync(UserId(user), request, ct) is { } booking ? Results.Ok(booking) : Results.Conflict()).AddEndpointFilter<ValidationFilter<CreateBookingRequest>>();
@@ -330,6 +338,12 @@ admin.MapPost("/featured-placements", async (PlacementRequest request, ClaimsPri
 admin.MapPost("/featured-placements/{id:guid}/{status}", async (Guid id, PlacementStatus status, ClaimsPrincipal user, ICommercialService service, CancellationToken ct) =>
     await service.SetPlacementStatusAsync(UserId(user), id, status, ct) ? Results.NoContent() : Results.NotFound());
 admin.MapGet("/commercial-insights", (int? periodDays, ICommercialService service, CancellationToken ct) => service.InsightsAsync(periodDays ?? 30, ct));
+admin.MapGet("/discovery-collections", (IDiscoveryService service, CancellationToken ct) => service.CuratedCollectionsAsync(ct));
+admin.MapPost("/discovery-collections", async (CuratedCollectionRequest request, ClaimsPrincipal user, IDiscoveryService service, CancellationToken ct) =>
+    await service.CreateCuratedCollectionAsync(UserId(user), request, ct) is { } item ? Results.Ok(item) : Results.BadRequest(new { detail = "Choose approved salons and a valid collection range up to 120 days." }))
+    .AddEndpointFilter<ValidationFilter<CuratedCollectionRequest>>();
+admin.MapPost("/discovery-collections/{id:guid}/{active:bool}", async (Guid id, bool active, ClaimsPrincipal user, IDiscoveryService service, CancellationToken ct) =>
+    await service.SetCuratedCollectionActiveAsync(UserId(user), id, active, ct) ? Results.NoContent() : Results.NotFound());
 
 static async Task<IResult> Register(RegisterRequest request, string role, IIdentityService identity, CancellationToken cancellationToken)
 {
