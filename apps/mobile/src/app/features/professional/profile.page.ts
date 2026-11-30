@@ -8,6 +8,8 @@ import {
   IonHeader,
   IonInput,
   IonItem,
+  IonSelect,
+  IonSelectOption,
   IonTextarea,
   IonTitle,
   IonToolbar,
@@ -37,6 +39,7 @@ interface BusinessProfile {
     latitude: number | null;
     longitude: number | null;
   };
+  staff: { id: string; displayName: string }[];
 }
 interface PortfolioImage {
   id: string;
@@ -45,6 +48,8 @@ interface PortfolioImage {
   displayOrder: number;
   status: string;
   consentConfirmed: boolean;
+  staffMemberId: string | null;
+  tags: string[];
 }
 
 @Component({
@@ -59,6 +64,8 @@ interface PortfolioImage {
     IonTitle,
     IonContent,
     IonItem,
+    IonSelect,
+    IonSelectOption,
     IonInput,
     IonTextarea,
     IonButton,
@@ -74,6 +81,7 @@ export class ProfilePage {
   readonly concurrencyToken = signal<string | null>(null);
   readonly message = signal<string | null>(null);
   readonly portfolioImages = signal<PortfolioImage[]>([]);
+  readonly staff = signal<{ id: string; displayName: string }[]>([]);
   readonly locationCoordinates = signal<{ latitude: number; longitude: number } | null>(null);
   readonly locating = signal(false);
   readonly form = this.fb.nonNullable.group({
@@ -94,12 +102,15 @@ export class ProfilePage {
     altText: ['', [Validators.required, Validators.maxLength(200)]],
     displayOrder: [0, [Validators.required, Validators.min(0), Validators.max(9)]],
     consentConfirmed: [false, Validators.requiredTrue],
+    staffMemberId: [''],
+    tags: ['', Validators.maxLength(320)],
   });
 
   constructor() {
     this.http.get<BusinessProfile>(`${environment.apiUrl}/api/v1/professional/business`).subscribe({
       next: (profile) => {
         this.status.set(profile.status);
+        this.staff.set(profile.staff);
         this.concurrencyToken.set(profile.concurrencyToken);
         if (typeof profile.location.latitude === 'number' && typeof profile.location.longitude === 'number')
           this.locationCoordinates.set({ latitude: profile.location.latitude, longitude: profile.location.longitude });
@@ -199,10 +210,17 @@ export class ProfilePage {
       return;
     }
     this.http
-      .post(`${environment.apiUrl}/api/v1/professional/portfolio-images`, this.portfolioForm.getRawValue())
+      .post(`${environment.apiUrl}/api/v1/professional/portfolio-images`, {
+        ...this.portfolioForm.getRawValue(),
+        staffMemberId: this.portfolioForm.controls.staffMemberId.value || null,
+        tags: this.portfolioForm.controls.tags.value
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean),
+      })
       .subscribe({
         next: () => {
-          this.portfolioForm.reset({ displayOrder: 0, consentConfirmed: false });
+          this.portfolioForm.reset({ displayOrder: 0, consentConfirmed: false, staffMemberId: '', tags: '' });
           this.message.set('Portfolio image added.');
           this.loadPortfolio();
         },

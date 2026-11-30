@@ -1136,12 +1136,21 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
 
+                    b.Property<Guid?>("StaffMemberId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.PrimitiveCollection<string[]>("Tags")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("StaffMemberId");
 
                     b.HasIndex("BusinessId", "DisplayOrder")
                         .IsUnique();
@@ -2136,7 +2145,14 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("GlowBook.Domain.Professionals.StaffMember", "StaffMember")
+                        .WithMany()
+                        .HasForeignKey("StaffMemberId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Business");
+
+                    b.Navigation("StaffMember");
                 });
 
             modelBuilder.Entity("GlowBook.Domain.Professionals.StaffMember", b =>

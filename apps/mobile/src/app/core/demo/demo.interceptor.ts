@@ -334,9 +334,36 @@ function businessDetail(id: string) {
         id: `${business.id}-image`,
         imageUrl: `assets/glowbook/${image}.webp`,
         altText: `${business.tradingName} sample work`,
+        staffMemberId: `${business.id}-staff`,
+        tags: [category],
       },
     ],
-    staff: [{ id: `${business.id}-staff`, displayName: staffName(business), biography: business.description }],
+    staff: [
+      {
+        id: `${business.id}-staff`,
+        displayName: staffName(business),
+        biography: business.description,
+        specialities: [category],
+        nextAvailableAtUtc: slots()[0].startUtc,
+        verificationLabel: 'Profile managed by this approved business',
+        portfolioImages: [
+          {
+            id: `${business.id}-image`,
+            imageUrl: `assets/glowbook/${image}.webp`,
+            altText: `${business.tradingName} sample work`,
+            staffMemberId: `${business.id}-staff`,
+            tags: [category],
+          },
+        ],
+      },
+    ],
+    trust: {
+      businessApproved: true,
+      ownerEmailVerified: true,
+      isDemo: true,
+      approvedAtUtc: null,
+      explanation: 'Demo content for testing; not a claim about a real salon.',
+    },
     openingHours: [
       { day: 'Monday', opensAt: '09:00', closesAt: '17:00' },
       { day: 'Tuesday', opensAt: '09:00', closesAt: '17:00' },

@@ -85,6 +85,19 @@
         ><ion-item class="field"
           ><ion-input type="number" label="Position (0–9)" labelPlacement="stacked" formControlName="displayOrder"
         /></ion-item>
+        <ion-item class="field"
+          ><ion-select label="Professional (optional)" labelPlacement="stacked" formControlName="staffMemberId"
+            ><ion-select-option value="">Studio-wide image</ion-select-option>@for (person of staff(); track person.id)
+            { <ion-select-option [value]="person.id">{{ person.displayName }}</ion-select-option> }</ion-select
+          ></ion-item
+        >
+        <ion-item class="field"
+          ><ion-input
+            label="Style or service tags (comma-separated)"
+            labelPlacement="stacked"
+            formControlName="tags"
+            placeholder="Braids, bridal, natural hair"
+        /></ion-item>
       </div>
       <ion-item class="field">
         <ion-checkbox formControlName="consentConfirmed" justify="space-between"
@@ -101,7 +114,9 @@
           <span class="status-badge" [attr.data-status]="image.status">{{ image.status }}</span>
           <p>{{ image.consentConfirmed ? 'Publication consent confirmed' : 'Consent confirmation required' }}</p>
           <p>Position {{ image.displayOrder }}</p>
-          @if (!image.consentConfirmed) {
+          @if (image.tags.length) {
+          <p>{{ image.tags.join(' · ') }}</p>
+          } @if (!image.consentConfirmed) {
           <ion-button size="small" fill="outline" (click)="confirmPortfolioConsent(image)">Confirm consent</ion-button>
           }
           <ion-button size="small" fill="outline" color="danger" (click)="deletePortfolioImage(image)"

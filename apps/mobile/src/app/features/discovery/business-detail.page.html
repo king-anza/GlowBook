@@ -3,19 +3,32 @@
     @if (business(); as item) {
     <section class="profile-hero" aria-labelledby="profile-title">
       <div class="profile-hero__gallery">
-        @if (item.portfolioImages.length) {
-        <img
-          class="profile-hero__image"
-          [src]="item.portfolioImages[0].imageUrl"
-          [alt]="item.portfolioImages[0].altText"
-        />
-        } @else {
+        @if (item.portfolioImages.length) { @if (activeImage(item); as image) {
+        <button
+          class="profile-hero__image-button"
+          type="button"
+          (click)="galleryOpen.set(true)"
+          aria-label="Open portfolio gallery"
+        >
+          <img class="profile-hero__image" [src]="image.imageUrl" [alt]="image.altText" />
+        </button>
+        <p class="profile-gallery__caption">
+          {{ image.altText }} @if (image.tags?.length) { · {{ image.tags.join(' · ') }} }
+        </p>
+        } } @else {
         <img class="profile-hero__image" src="assets/glowbook/beauty.webp" alt="" />
         <span class="profile-hero__fallback">Category image</span>
         } @if (item.portfolioImages.length > 1) {
-        <div class="profile-hero__thumbs" aria-label="Portfolio preview">
-          @for (image of item.portfolioImages.slice(1, 4); track image.id) {
-          <img [src]="image.imageUrl" [alt]="image.altText" loading="lazy" />
+        <div class="profile-hero__thumbs" aria-label="Choose portfolio image">
+          @for (image of item.portfolioImages; track image.id; let index = $index) {
+          <button
+            type="button"
+            [class.is-active]="activeImageIndex() === index"
+            (click)="selectImage(index)"
+            [attr.aria-label]="'Show ' + image.altText"
+          >
+            <img [src]="image.imageUrl" alt="" loading="lazy" />
+          </button>
           }
         </div>
         }
@@ -38,7 +51,17 @@
           ><a href="#visit">Visit</a>
           <a routerLink="/help" [queryParams]="{ topic: 'salons' }">Profile help</a>
         </nav>
-        @if (isAuthenticated()) {
+        <div class="action-row" aria-label="Profile actions">
+          <ion-button size="small" fill="outline" (click)="shareBusiness(item)">Share profile</ion-button>
+          @if (isAuthenticated()) {
+          <ion-button size="small" fill="outline" (click)="toggleSaved()"
+            >{{ saved() ? 'Saved' : 'Save profile' }}</ion-button
+          >
+          }
+        </div>
+        @if (shareMessage()) {
+        <p class="notice" role="status">{{ shareMessage() }}</p>
+        } @if (isAuthenticated()) {
         <div class="action-row" aria-label="Safety actions">
           <ion-button
             size="small"
@@ -67,13 +90,14 @@
       </div>
       <div class="card-grid">
         @for (service of item.services; track service.id) {
-        <ion-card>
+        <ion-card [id]="'service-' + service.id">
           <ion-card-header
             ><p class="eyebrow">{{ service.category }}</p>
             <ion-card-title>{{ service.name }}</ion-card-title></ion-card-header
           >
           <ion-card-content>
             <p>{{ service.description }}</p>
+            <ion-button size="small" fill="clear" (click)="shareService(item, service)">Share service</ion-button>
             @for (offering of service.offerings; track offering.id) {
             <div class="surface-card offering-card">
               <strong>{{ offering.staffName }}</strong>
@@ -117,6 +141,18 @@
           <div>
             <h3>{{ person.displayName }}</h3>
             <p>{{ person.biography || 'Biography not provided yet.' }}</p>
+            @if (person.specialities?.length) {
+            <p class="profile-tags"><strong>Specialities:</strong> {{ person.specialities.join(' · ') }}</p>
+            }
+            <p class="profile-trust-label">{{ person.verificationLabel }}</p>
+            @if (person.nextAvailableAtUtc) {
+            <p><strong>Next available:</strong> {{ person.nextAvailableAtUtc | date: 'EEE d MMM, HH:mm' }}</p>
+            } @if (person.portfolioImages?.length) {
+            <div class="profile-staff-work" [attr.aria-label]="'Work by ' + person.displayName">
+              @for (image of person.portfolioImages.slice(0, 3); track image.id) {
+              <img [src]="image.imageUrl" [alt]="image.altText" loading="lazy" /> }
+            </div>
+            }
           </div>
         </article>
         } @empty {
@@ -179,6 +215,18 @@
     </section>
 
     <div class="profile-info-grid">
+      @if (item.trust; as trust) {
+      <section class="surface-card profile-info profile-trust" aria-labelledby="trust-title">
+        <p class="eyebrow">TRUST &amp; TRANSPARENCY</p>
+        <h2 id="trust-title">What Glow has checked</h2>
+        <p><strong>{{ trust.businessApproved ? 'Business profile approved' : 'Approval pending' }}</strong></p>
+        <p>{{ trust.ownerEmailVerified ? 'Owner email verified.' : 'Owner email is not verified.' }}</p>
+        @if (trust.isDemo) {
+        <p class="notice"><strong>Demo profile</strong> — this is test content, not a real salon claim.</p>
+        }
+        <p>{{ trust.explanation }}</p>
+      </section>
+      }
       <section class="surface-card profile-info" aria-labelledby="hours-title">
         <p class="eyebrow">PLAN</p>
         <h2 id="hours-title">Opening hours</h2>
@@ -230,6 +278,53 @@
         >Choose a time</ion-button
       >
     </aside>
+    } @if (galleryOpen() && activeImage(item); as image) {
+    <div
+      class="profile-gallery"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Portfolio gallery"
+      tabindex="0"
+      (click)="galleryOpen.set(false)"
+      (keydown.escape)="galleryOpen.set(false)"
+      (keydown.enter)="galleryOpen.set(false)"
+    >
+      <div
+        class="profile-gallery__panel"
+        tabindex="-1"
+        (click)="$event.stopPropagation()"
+        (keydown)="$event.stopPropagation()"
+        (pointerdown)="startGallerySwipe($event)"
+        (pointerup)="finishGallerySwipe(item, $event)"
+      >
+        <button
+          class="profile-gallery__close"
+          type="button"
+          (click)="galleryOpen.set(false)"
+          aria-label="Close gallery"
+        >
+          ×
+        </button>
+        <button
+          type="button"
+          class="profile-gallery__nav profile-gallery__nav--previous"
+          (click)="moveImage(item, -1)"
+          aria-label="Previous image"
+        >
+          ‹
+        </button>
+        <img [src]="image.imageUrl" [alt]="image.altText" />
+        <button
+          type="button"
+          class="profile-gallery__nav profile-gallery__nav--next"
+          (click)="moveImage(item, 1)"
+          aria-label="Next image"
+        >
+          ›
+        </button>
+        <p>{{ image.altText }} @if (image.tags?.length) { · {{ image.tags.join(' · ') }} }</p>
+      </div>
+    </div>
     } } @else if (loading()) {
     <div class="skeleton-detail skeleton-layout" aria-hidden="true">
       <div class="skeleton skeleton--hero"></div>

@@ -31,11 +31,14 @@ public sealed class PortfolioImage
     public Guid BusinessId { get; set; }
     public string ImageUrl { get; set; } = string.Empty;
     public string AltText { get; set; } = string.Empty;
+    public Guid? StaffMemberId { get; set; }
+    public string[] Tags { get; set; } = [];
     public int DisplayOrder { get; set; }
     public PortfolioImageStatus Status { get; set; } = PortfolioImageStatus.Active;
     public DateTime? ConsentConfirmedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public Business Business { get; set; } = null!;
+    public StaffMember? StaffMember { get; set; }
 }
 
 public sealed class BusinessLocation

@@ -113,9 +113,10 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
         });
         builder.Entity<PortfolioImage>(entity =>
         {
-            entity.Property(x => x.ImageUrl).HasMaxLength(2048).IsRequired(); entity.Property(x => x.AltText).HasMaxLength(200).IsRequired(); entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
+            entity.Property(x => x.ImageUrl).HasMaxLength(2048).IsRequired(); entity.Property(x => x.AltText).HasMaxLength(200).IsRequired(); entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(30); entity.Property(x => x.Tags).HasColumnType("text[]");
             entity.HasIndex(x => new { x.BusinessId, x.DisplayOrder }).IsUnique();
             entity.HasOne(x => x.Business).WithMany(x => x.PortfolioImages).HasForeignKey(x => x.BusinessId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.StaffMember).WithMany().HasForeignKey(x => x.StaffMemberId).OnDelete(DeleteBehavior.SetNull);
         });
         builder.Entity<ServiceCategory>(entity =>
         {

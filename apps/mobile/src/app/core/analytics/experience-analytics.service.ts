@@ -13,7 +13,10 @@ export type ExperienceEvent =
   | 'OnboardingCompleted'
   | 'FeaturedPlacementImpression'
   | 'FeaturedPlacementClick'
-  | 'PlanComparisonViewed';
+  | 'PlanComparisonViewed'
+  | 'BusinessShared'
+  | 'ServiceShared'
+  | 'OpportunityShared';
 
 @Injectable({ providedIn: 'root' })
 export class ExperienceAnalyticsService {

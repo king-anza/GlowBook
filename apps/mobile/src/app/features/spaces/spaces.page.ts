@@ -272,6 +272,7 @@ export class SpacesPage {
       await navigator.clipboard.writeText(url);
       this.message.set('Opportunity link copied.');
     }
+    this.analytics.record('OpportunityShared');
   }
 
   report(item: SpaceOpportunity): void {

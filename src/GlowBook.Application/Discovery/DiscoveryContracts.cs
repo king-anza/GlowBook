@@ -9,10 +9,11 @@ public sealed record CuratedCollectionRequest([property: System.ComponentModel.D
 public sealed record CuratedCollectionDto(Guid Id, string Title, string Description, string Slug, DateTime StartsAtUtc, DateTime EndsAtUtc, bool IsActive, IReadOnlyCollection<Guid> BusinessIds);
 public sealed record PublicOfferingDto(Guid Id, Guid StaffId, string StaffName, decimal Price, int DurationMinutes, int BufferMinutes);
 public sealed record PublicServiceDto(Guid Id, string Category, string Name, string Description, IReadOnlyCollection<PublicOfferingDto> Offerings);
-public sealed record PublicPortfolioImageDto(Guid Id, string ImageUrl, string AltText);
-public sealed record PublicStaffDto(Guid Id, string DisplayName, string Biography);
+public sealed record PublicPortfolioImageDto(Guid Id, string ImageUrl, string AltText, Guid? StaffMemberId, IReadOnlyCollection<string> Tags);
+public sealed record PublicStaffDto(Guid Id, string DisplayName, string Biography, IReadOnlyCollection<string> Specialities, DateTime? NextAvailableAtUtc, string VerificationLabel, IReadOnlyCollection<PublicPortfolioImageDto> PortfolioImages);
+public sealed record PublicTrustDto(bool BusinessApproved, bool OwnerEmailVerified, bool IsDemo, DateTime? ApprovedAtUtc, string Explanation);
 public sealed record PublicOpeningHoursDto(string Day, string OpensAt, string ClosesAt);
-public sealed record BusinessDetailDto(Guid Id, string TradingName, string Description, string CancellationPolicy, string? PublicEmail, string? PublicPhone, bool IsDemo, string AddressLine1, string? AddressLine2, string Suburb, string City, string Province, string PostalCode, IReadOnlyCollection<PublicServiceDto> Services, IReadOnlyCollection<PublicPortfolioImageDto> PortfolioImages, IReadOnlyCollection<PublicStaffDto> Staff, IReadOnlyCollection<PublicOpeningHoursDto> OpeningHours);
+public sealed record BusinessDetailDto(Guid Id, string TradingName, string Description, string CancellationPolicy, string? PublicEmail, string? PublicPhone, bool IsDemo, string AddressLine1, string? AddressLine2, string Suburb, string City, string Province, string PostalCode, IReadOnlyCollection<PublicServiceDto> Services, IReadOnlyCollection<PublicPortfolioImageDto> PortfolioImages, IReadOnlyCollection<PublicStaffDto> Staff, IReadOnlyCollection<PublicOpeningHoursDto> OpeningHours, PublicTrustDto Trust);
 public sealed record PagedResult<T>(IReadOnlyCollection<T> Items, int Page, int PageSize, int TotalCount);
 
 public interface IDiscoveryService

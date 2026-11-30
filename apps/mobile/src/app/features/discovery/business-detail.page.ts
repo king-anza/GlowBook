@@ -1,10 +1,11 @@
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonIcon } from '@ionic/angular';
 
 import { environment } from '../../../environments/environment';
+import { ExperienceAnalyticsService } from '../../core/analytics/experience-analytics.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { ConfirmationService } from '../../core/ui/confirmation.service';
 import { EmptyStateComponent } from '../../core/ui/empty-state.component';
@@ -38,9 +39,31 @@ interface Business {
   province: string;
   postalCode: string;
   services: Service[];
-  portfolioImages: { id: string; imageUrl: string; altText: string }[];
-  staff: { id: string; displayName: string; biography: string }[];
+  portfolioImages: PortfolioImage[];
+  staff: {
+    id: string;
+    displayName: string;
+    biography: string;
+    specialities?: string[];
+    nextAvailableAtUtc: string | null;
+    verificationLabel: string;
+    portfolioImages?: PortfolioImage[];
+  }[];
   openingHours: { day: string; opensAt: string; closesAt: string }[];
+  trust?: {
+    businessApproved: boolean;
+    ownerEmailVerified: boolean;
+    isDemo: boolean;
+    approvedAtUtc: string | null;
+    explanation: string;
+  };
+}
+interface PortfolioImage {
+  id: string;
+  imageUrl: string;
+  altText: string;
+  staffMemberId: string | null;
+  tags?: string[];
 }
 interface Reviews {
   averageRating: number;
@@ -53,6 +76,7 @@ interface Reviews {
   templateUrl: './business-detail.page.html',
   imports: [
     DecimalPipe,
+    DatePipe,
     RouterLink,
     IonButton,
     IonContent,
@@ -66,10 +90,12 @@ interface Reviews {
   ],
 })
 export class BusinessDetailPage {
+  private galleryPointerX: number | null = null;
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);
   private readonly confirmation = inject(ConfirmationService);
+  private readonly analytics = inject(ExperienceAnalyticsService);
   readonly businessId = this.route.snapshot.paramMap.get('id')!;
   readonly business = signal<Business | null>(null);
   readonly reviews = signal<Reviews | null>(null);
@@ -78,6 +104,10 @@ export class BusinessDetailPage {
   readonly reviewsError = signal(false);
   readonly blocked = signal(false);
   readonly safetyMessage = signal<string | null>(null);
+  readonly saved = signal(false);
+  readonly shareMessage = signal<string | null>(null);
+  readonly activeImageIndex = signal(0);
+  readonly galleryOpen = signal(false);
   readonly isAuthenticated = this.auth.isAuthenticated;
   readonly reviewPage = signal(1);
   readonly reviewPageSize = 20;
@@ -101,6 +131,76 @@ export class BusinessDetailPage {
         next: (items) => this.blocked.set(items.includes(this.businessId)),
         error: () => undefined,
       });
+      this.http.get<string[]>(`${environment.apiUrl}/api/v1/discovery/saved`).subscribe({
+        next: (items) => this.saved.set(items.includes(this.businessId)),
+        error: () => undefined,
+      });
+    }
+  }
+
+  activeImage(item: Business): PortfolioImage | null {
+    return item.portfolioImages[this.activeImageIndex()] ?? item.portfolioImages[0] ?? null;
+  }
+
+  selectImage(index: number): void {
+    this.activeImageIndex.set(index);
+  }
+
+  moveImage(item: Business, direction: number): void {
+    if (!item.portfolioImages.length) return;
+    this.activeImageIndex.update(
+      (index) => (index + direction + item.portfolioImages.length) % item.portfolioImages.length,
+    );
+  }
+
+  startGallerySwipe(event: PointerEvent): void {
+    this.galleryPointerX = event.clientX;
+  }
+
+  finishGallerySwipe(item: Business, event: PointerEvent): void {
+    if (this.galleryPointerX === null) return;
+    const distance = event.clientX - this.galleryPointerX;
+    this.galleryPointerX = null;
+    if (Math.abs(distance) >= 40) this.moveImage(item, distance < 0 ? 1 : -1);
+  }
+
+  toggleSaved(): void {
+    const request = this.saved()
+      ? this.http.delete(`${environment.apiUrl}/api/v1/discovery/saved/${this.businessId}`)
+      : this.http.put(`${environment.apiUrl}/api/v1/discovery/saved/${this.businessId}`, {});
+    request.subscribe({
+      next: () => this.saved.update((value) => !value),
+      error: () => this.shareMessage.set('The saved setting could not be changed.'),
+    });
+  }
+
+  async shareBusiness(item: Business): Promise<void> {
+    await this.share(
+      item.tradingName,
+      `Discover ${item.tradingName} on Glow.`,
+      `${location.origin}/businesses/${this.businessId}`,
+    );
+    this.analytics.record('BusinessShared');
+  }
+
+  async shareService(item: Business, service: Service): Promise<void> {
+    await this.share(
+      `${service.name} at ${item.tradingName}`,
+      `${service.name} by ${item.tradingName} on Glow.`,
+      `${location.origin}/businesses/${this.businessId}#service-${service.id}`,
+    );
+    this.analytics.record('ServiceShared');
+  }
+
+  private async share(title: string, text: string, url: string): Promise<void> {
+    try {
+      if (navigator.share) await navigator.share({ title, text, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        this.shareMessage.set('Link copied.');
+      }
+    } catch {
+      // Closing the native share sheet is not an error the customer needs to resolve.
     }
   }
 
@@ -132,6 +232,7 @@ export class BusinessDetailPage {
     this.http.get<Business>(`${environment.apiUrl}/api/v1/businesses/${this.businessId}`).subscribe({
       next: (value) => {
         this.business.set(value);
+        this.activeImageIndex.set(0);
         this.loading.set(false);
       },
       error: () => {

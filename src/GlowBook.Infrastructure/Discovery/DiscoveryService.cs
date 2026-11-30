@@ -4,12 +4,13 @@ using GlowBook.Domain.Reviews;
 using GlowBook.Domain.Commercial;
 using GlowBook.Domain.Discovery;
 using GlowBook.Domain.Operations;
+using GlowBook.Application.Availability;
 using GlowBook.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace GlowBook.Infrastructure.Discovery;
 
-internal sealed class DiscoveryService(GlowBookDbContext db) : IDiscoveryService
+internal sealed class DiscoveryService(GlowBookDbContext db, IAvailabilityService availabilityService) : IDiscoveryService
 {
     public async Task<PagedResult<BusinessSummaryDto>> SearchAsync(DiscoveryQuery request, CancellationToken ct)
     {
@@ -108,11 +109,29 @@ internal sealed class DiscoveryService(GlowBookDbContext db) : IDiscoveryService
     {
         var business = await db.Businesses.AsNoTracking().Include(x => x.Locations).Include(x => x.PortfolioImages).SingleOrDefaultAsync(x => x.Id == id && x.ApprovalStatus == BusinessApprovalStatus.Approved && x.Locations.Any(l => l.IsPrimary && l.IsActive), ct); if (business is null) return null;
         var services = await db.Services.AsNoTracking().Where(x => x.BusinessId == id && x.IsActive).Include(x => x.Category).Include(x => x.Offerings.Where(o => o.IsActive && o.StaffMember.IsActive && o.StaffMember.AcceptingBookings && o.BusinessLocation.IsActive)).ThenInclude(x => x.StaffMember).ToArrayAsync(ct);
-        var staff = await db.StaffMembers.AsNoTracking().Where(x => x.BusinessId == id && x.IsActive).OrderBy(x => x.DisplayName).Select(x => new PublicStaffDto(x.Id, x.DisplayName, x.Biography)).ToArrayAsync(ct);
+        var staffRows = await db.StaffMembers.AsNoTracking().Where(x => x.BusinessId == id && x.IsActive).OrderBy(x => x.DisplayName).ToArrayAsync(ct);
+        var publicImages = business.PortfolioImages.Where(x => x.Status == PortfolioImageStatus.Active && x.ConsentConfirmedAtUtc != null).OrderBy(x => x.DisplayOrder).Select(x => new PublicPortfolioImageDto(x.Id, x.ImageUrl, x.AltText, x.StaffMemberId, x.Tags)).ToArray();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow); var staff = new List<PublicStaffDto>();
+        foreach (var person in staffRows)
+        {
+            var staffOfferings = services.SelectMany(x => x.Offerings.Select(o => new { Service = x, Offering = o })).Where(x => x.Offering.StaffMemberId == person.Id).ToArray();
+            DateTime? next = null;
+            foreach (var item in staffOfferings)
+            {
+                var slots = await availabilityService.SlotsAsync(person.Id, item.Offering.Id, today, today.AddDays(14), ct);
+                var candidate = slots.Where(x => x.StartUtc > DateTime.UtcNow).Select(x => (DateTime?)x.StartUtc).FirstOrDefault();
+                if (candidate.HasValue && (!next.HasValue || candidate < next)) next = candidate;
+            }
+            staff.Add(new(person.Id, person.DisplayName, person.Biography, staffOfferings.Select(x => x.Service.Category.Name).Distinct().ToArray(), next,
+                person.LinkedUserId.HasValue ? "Linked Glow professional account" : "Profile managed by this approved business",
+                publicImages.Where(x => x.StaffMemberId == person.Id).ToArray()));
+        }
         var availability = await db.WeeklyAvailabilities.AsNoTracking().Where(x => x.StaffMember.BusinessId == id && x.StaffMember.IsActive && x.StaffMember.AcceptingBookings).Select(x => new { x.DayOfWeek, x.StartTime, x.EndTime }).ToArrayAsync(ct);
         var openingHours = availability.GroupBy(x => x.DayOfWeek).OrderBy(x => ((int)x.Key + 6) % 7).Select(x => new PublicOpeningHoursDto(x.Key.ToString(), x.Min(item => item.StartTime).ToString("HH:mm"), x.Max(item => item.EndTime).ToString("HH:mm"))).ToArray();
         var location = business.Locations.Single(x => x.IsPrimary && x.IsActive);
-        return new(business.Id, business.TradingName, business.Description, business.CancellationPolicy, business.PublicEmail, business.PublicPhone, business.IsDemo, location.AddressLine1, location.AddressLine2, location.Suburb, location.City, location.Province, location.PostalCode, services.Where(x => x.Offerings.Count != 0).Select(s => new PublicServiceDto(s.Id, s.Category.Name, s.Name, s.Description, s.Offerings.Select(o => new PublicOfferingDto(o.Id, o.StaffMemberId, o.StaffMember.DisplayName, o.Price, o.DurationMinutes, o.BufferMinutes)).ToArray())).ToArray(), business.PortfolioImages.Where(x => x.Status == PortfolioImageStatus.Active && x.ConsentConfirmedAtUtc != null).OrderBy(x => x.DisplayOrder).Select(x => new PublicPortfolioImageDto(x.Id, x.ImageUrl, x.AltText)).ToArray(), staff, openingHours);
+        var ownerVerified = await db.Users.AsNoTracking().Where(x => x.Id == business.OwnerUserId).Select(x => x.EmailConfirmed).SingleAsync(ct);
+        return new(business.Id, business.TradingName, business.Description, business.CancellationPolicy, business.PublicEmail, business.PublicPhone, business.IsDemo, location.AddressLine1, location.AddressLine2, location.Suburb, location.City, location.Province, location.PostalCode, services.Where(x => x.Offerings.Count != 0).Select(s => new PublicServiceDto(s.Id, s.Category.Name, s.Name, s.Description, s.Offerings.Select(o => new PublicOfferingDto(o.Id, o.StaffMemberId, o.StaffMember.DisplayName, o.Price, o.DurationMinutes, o.BufferMinutes)).ToArray())).ToArray(), publicImages, staff, openingHours,
+            new(true, ownerVerified, business.IsDemo, business.ApprovedAtUtc, business.IsDemo ? "Demo content for testing; not a claim about a real salon." : "Glow reviewed the submitted business profile. Approval does not guarantee service outcomes or individual identity."));
     }
 
     public async Task<IReadOnlyCollection<Guid>> SavedIdsAsync(Guid userId, CancellationToken ct) =>

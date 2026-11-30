@@ -64,7 +64,7 @@ public sealed class MvpJourneyTests
         await SuccessAsync(Task.FromResult(assignedWorkspaceResponse));
         var assignedWorkspace = await assignedWorkspaceResponse.Content.ReadFromJsonAsync<StaffDto>();
         Assert.Equal("Chair 1", assignedWorkspace!.WorkspaceName);
-        var portfolioImage = await PostAsync<PortfolioImageDto>(client, "/api/v1/professional/portfolio-images", new { imageUrl = "https://example.test/portfolio.jpg", altText = "Finished silk press hairstyle", displayOrder = 0, consentConfirmed = true });
+        var portfolioImage = await PostAsync<PortfolioImageDto>(client, "/api/v1/professional/portfolio-images", new { imageUrl = "https://example.test/portfolio.jpg", altText = "Finished silk press hairstyle", displayOrder = 0, consentConfirmed = true, staffMemberId = staffId, tags = new[] { "Silk press", "Natural hair" } });
         var categoryId = Guid.Parse("44444444-4444-4444-4444-000000000001");
         var service = await PostAsync<ServiceDto>(client, "/api/v1/professional/services", new { categoryId, name = "Silk press", description = "Wash and style", concurrencyToken = (Guid?)null });
         var offering = await PostAsync<OfferingDto>(client, $"/api/v1/professional/services/{service.Id}/offerings", new { staffMemberId = staffId, price = 250m, durationMinutes = 30, bufferMinutes = 0, concurrencyToken = (Guid?)null });
@@ -79,6 +79,17 @@ public sealed class MvpJourneyTests
 
         Authorize(client, adminToken);
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/businesses/{business.Id}/approve", new { }));
+
+        client.DefaultRequestHeaders.Authorization = null;
+        var publicProfile = await client.GetFromJsonAsync<BusinessDetailDto>($"/api/v1/businesses/{business.Id}");
+        Assert.True(publicProfile!.Trust.BusinessApproved);
+        Assert.True(publicProfile.Trust.OwnerEmailVerified);
+        Assert.Equal(staffId, Assert.Single(publicProfile.PortfolioImages).StaffMemberId);
+        Assert.Contains("Natural hair", Assert.Single(publicProfile.PortfolioImages).Tags);
+        var publicProfessional = Assert.Single(publicProfile.Staff);
+        Assert.Contains("Hair", publicProfessional.Specialities);
+        Assert.NotNull(publicProfessional.NextAvailableAtUtc);
+        Assert.Single(publicProfessional.PortfolioImages);
 
         Authorize(client, customerToken);
         await SuccessAsync(client.PutAsJsonAsync($"/api/v1/safety/blocks/businesses/{business.Id}", new { }));

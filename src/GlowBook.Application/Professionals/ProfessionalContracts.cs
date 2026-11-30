@@ -9,8 +9,8 @@ public sealed record StaffRequest([property: Required, MaxLength(100)] string Di
 public sealed record ReviewRequest([property: MaxLength(1000)] string? Reason);
 public sealed record BusinessDto(Guid Id, string TradingName, string Description, string CancellationPolicy, string? PublicEmail, string? PublicPhone, bool IsDemo, BusinessApprovalStatus Status, string? ReviewReason, Guid ConcurrencyToken, LocationRequest Location, IReadOnlyCollection<StaffDto> Staff);
 public sealed record StaffDto(Guid Id, string DisplayName, string Biography, string? WorkspaceName, bool IsActive, bool AcceptingBookings);
-public sealed record PortfolioImageRequest([property: Required, Url, RegularExpression("^https://.*", ErrorMessage = "Image URL must use HTTPS.")] string ImageUrl, [property: Required, MaxLength(200)] string AltText, [property: Range(0, 9)] int DisplayOrder, [property: Range(typeof(bool), "true", "true", ErrorMessage = "Confirm that everyone shown consented to publication.")] bool ConsentConfirmed);
-public sealed record PortfolioImageDto(Guid Id, string ImageUrl, string AltText, int DisplayOrder, PortfolioImageStatus Status, bool ConsentConfirmed);
+public sealed record PortfolioImageRequest([property: Required, Url, RegularExpression("^https://.*", ErrorMessage = "Image URL must use HTTPS.")] string ImageUrl, [property: Required, MaxLength(200)] string AltText, [property: Range(0, 9)] int DisplayOrder, [property: Range(typeof(bool), "true", "true", ErrorMessage = "Confirm that everyone shown consented to publication.")] bool ConsentConfirmed, Guid? StaffMemberId = null, [property: MaxLength(8)] string[]? Tags = null);
+public sealed record PortfolioImageDto(Guid Id, string ImageUrl, string AltText, int DisplayOrder, PortfolioImageStatus Status, bool ConsentConfirmed, Guid? StaffMemberId = null, IReadOnlyCollection<string>? Tags = null);
 public sealed record AdminPortfolioImageDto(Guid Id, string BusinessName, string ImageUrl, string AltText, PortfolioImageStatus Status, bool ConsentConfirmed, DateTime CreatedAtUtc);
 public sealed record ProfessionalOnboardingDto(
     bool AccountVerified,
