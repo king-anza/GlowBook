@@ -820,6 +820,15 @@ test('signs in, discovers a service, and books a slot', async ({ page }) => {
   await page.route('**/api/v1/staff/*/availability?**', (route) =>
     route.fulfill({ json: [{ startUtc, endUtc: appointmentEnd.toISOString() }] }),
   );
+  await page.route(`**/api/v1/offerings/${offeringId}/booking-options?**`, (route) =>
+    route.fulfill({
+      json: {
+        timeZone: 'Africa/Johannesburg',
+        professionals: [{ offeringId, staffId, staffName: 'Lerato', earliestStartUtc: startUtc }],
+      },
+    }),
+  );
+  await page.route('**/api/v1/bookings/waitlist', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/bookings', (route) =>
     route.request().method() === 'POST'
       ? route.fulfill({ json: { id: '55555555-aaaa-aaaa-aaaa-555555555555' } })
@@ -849,6 +858,8 @@ test('signs in, discovers a service, and books a slot', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Open directions' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Book this studio' })).toBeVisible();
   await page.locator('#services').getByRole('link', { name: 'Choose a time' }).click();
+  await expect(page.getByText(/Salon times use/)).toContainText('Africa/Johannesburg');
+  await expect(page.getByRole('button', { name: 'Jump to earliest available' })).toBeVisible();
   await page
     .getByRole('button', { name: /^Select / })
     .first()

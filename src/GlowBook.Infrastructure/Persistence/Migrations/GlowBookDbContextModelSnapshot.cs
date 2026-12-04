@@ -205,6 +205,40 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Bookings.BookingRescheduleHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("NewEndUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("NewStartUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PreviousEndUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PreviousStartUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId", "ChangedAtUtc");
+
+                    b.ToTable("BookingRescheduleHistory");
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Bookings.BookingStatusHistory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -238,6 +272,55 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.HasIndex("BookingId", "ChangedAtUtc");
 
                     b.ToTable("BookingStatusHistory");
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Bookings.BookingWaitlistEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("NotifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("OfferedStartUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ServiceOfferingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateOnly>("ToDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerUserId", "ServiceOfferingId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'Active'");
+
+                    b.HasIndex("ServiceOfferingId", "Status", "CreatedAtUtc");
+
+                    b.ToTable("BookingWaitlistEntries", t =>
+                        {
+                            t.HasCheckConstraint("CK_BookingWaitlist_DateRange", "\"FromDate\" <= \"ToDate\"");
+                        });
                 });
 
             modelBuilder.Entity("GlowBook.Domain.Catalogue.Service", b =>
@@ -1924,6 +2007,17 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.Navigation("StaffMember");
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Bookings.BookingRescheduleHistory", b =>
+                {
+                    b.HasOne("GlowBook.Domain.Bookings.Booking", "Booking")
+                        .WithMany("RescheduleHistory")
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Bookings.BookingStatusHistory", b =>
                 {
                     b.HasOne("GlowBook.Domain.Bookings.Booking", "Booking")
@@ -1933,6 +2027,23 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Booking");
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Bookings.BookingWaitlistEntry", b =>
+                {
+                    b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GlowBook.Domain.Catalogue.ServiceOffering", "ServiceOffering")
+                        .WithMany()
+                        .HasForeignKey("ServiceOfferingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ServiceOffering");
                 });
 
             modelBuilder.Entity("GlowBook.Domain.Catalogue.Service", b =>
@@ -2342,6 +2453,8 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("GlowBook.Domain.Bookings.Booking", b =>
                 {
+                    b.Navigation("RescheduleHistory");
+
                     b.Navigation("StatusHistory");
                 });
 

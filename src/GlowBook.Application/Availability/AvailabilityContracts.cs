@@ -8,6 +8,8 @@ public sealed record ExceptionRequest(DateOnly Date, TimeOnly? StartTime, TimeOn
 public sealed record BlockedTimeRequest(DateTimeOffset StartUtc, DateTimeOffset EndUtc, [property: MaxLength(300)] string? Reason);
 public sealed record AvailabilityDto(Guid Id, DayOfWeek DayOfWeek, TimeOnly StartTime, TimeOnly EndTime);
 public sealed record SlotDto(DateTime StartUtc, DateTime EndUtc);
+public sealed record BookingProfessionalOptionDto(Guid OfferingId, Guid StaffId, string StaffName, DateTime? EarliestStartUtc);
+public sealed record BookingOptionsDto(string TimeZone, IReadOnlyCollection<BookingProfessionalOptionDto> Professionals);
 public sealed record ProfessionalCalendarStaffDto(Guid Id, string DisplayName, string? WorkspaceName);
 public sealed record ProfessionalCalendarEventDto(Guid Id, string Type, string Title, Guid StaffId, string StaffName,
     string? WorkspaceName, DateTime StartUtc, DateTime EndUtc, string Status, bool CanDelete, string? Conflict);
@@ -29,4 +31,5 @@ public interface IAvailabilityService
     Task<bool> DeleteBlockedTimeAsync(Guid ownerId, Guid blockedTimeId, CancellationToken ct);
     Task<ProfessionalCalendarDto?> CalendarAsync(Guid ownerId, DateOnly from, DateOnly to, Guid? staffId, CancellationToken ct);
     Task<IReadOnlyCollection<SlotDto>> SlotsAsync(Guid staffId, Guid offeringId, DateOnly from, DateOnly to, CancellationToken ct);
+    Task<BookingOptionsDto?> BookingOptionsAsync(Guid offeringId, DateOnly from, CancellationToken ct);
 }

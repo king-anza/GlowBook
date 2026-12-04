@@ -19,6 +19,24 @@ interface Booking {
   startUtc: string;
   status: string;
   concurrencyToken: string;
+  staffMemberId: string;
+  offeringId: string;
+  price: number;
+  durationMinutes: number;
+  timeZone: string;
+  cancellationPolicy: string;
+}
+interface WaitlistEntry {
+  id: string;
+  offeringId: string;
+  businessName: string;
+  serviceName: string;
+  staffName: string;
+  fromDate: string;
+  toDate: string;
+  expiresAtUtc: string;
+  status: string;
+  offeredStartUtc: string | null;
 }
 interface Review {
   id: string;
@@ -51,6 +69,7 @@ export class BookingsPage {
   private readonly network = inject(NetworkStatusService);
   readonly highlightedId = this.route.snapshot.queryParamMap.get('booking');
   readonly bookings = signal<Booking[]>([]);
+  readonly waitlist = signal<WaitlistEntry[]>([]);
   readonly loading = signal(true);
   readonly reviews = signal<Review[]>([]);
   readonly message = signal<string | null>(null);
@@ -59,6 +78,8 @@ export class BookingsPage {
   readonly reviewRatings: Record<string, number> = {};
   readonly reviewComments: Record<string, string> = {};
   constructor() {
+    if (this.route.snapshot.queryParamMap.get('rescheduled') === 'true')
+      this.message.set('Your new time was requested and awaits confirmation.');
     this.load();
   }
   async cancel(booking: Booking): Promise<void> {
@@ -167,7 +188,31 @@ export class BookingsPage {
         this.loading.set(false);
       },
     });
+    this.http.get<WaitlistEntry[]>(`${environment.apiUrl}/api/v1/bookings/waitlist`).subscribe({
+      next: (items) => this.waitlist.set(items),
+      error: () => undefined,
+    });
     this.loadReviews();
+  }
+  cancelWaitlist(item: WaitlistEntry): void {
+    if (!this.startAction(item.id)) return;
+    this.http.delete(`${environment.apiUrl}/api/v1/bookings/waitlist/${item.id}`).subscribe({
+      next: () => {
+        this.busyId.set(null);
+        this.message.set('Waitlist request removed.');
+        this.load();
+      },
+      error: () => {
+        this.busyId.set(null);
+        this.error.set('The waitlist request could not be removed.');
+      },
+    });
+  }
+  canReschedule(booking: Booking): boolean {
+    return (
+      ['Pending', 'Confirmed'].includes(booking.status) &&
+      new Date(booking.startUtc).getTime() > Date.now() + 86_400_000
+    );
   }
   private loadReviews(): void {
     this.http.get<Review[]>(`${environment.apiUrl}/api/v1/reviews`).subscribe((items) => {

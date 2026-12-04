@@ -4,7 +4,36 @@
       <h1>My bookings</h1>
       <p>Review or cancel appointments you have made with independent Thohoyandou beauty professionals.</p>
     </section>
-    @if (loading()) {
+    @if (waitlist().length) {
+    <section class="booking-list" aria-labelledby="waitlist-title">
+      <h2 id="waitlist-title">Appointment waitlists</h2>
+      @for (item of waitlist(); track item.id) {
+      <article class="surface-card booking-card">
+        <div class="booking-card__top">
+          <div>
+            <h3>{{ item.serviceName }}</h3>
+            <p>{{ item.businessName }} · {{ item.staffName }}</p>
+          </div>
+          <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
+        </div>
+        <p>{{ item.fromDate | date: 'd MMM' }}–{{ item.toDate | date: 'd MMM y' }}</p>
+        @if (item.offeredStartUtc) {
+        <p><strong>Opening noticed:</strong> {{ item.offeredStartUtc | date: 'EEEE, d MMMM, shortTime' }}</p>
+        } @if (item.status === 'Active') {
+        <ion-button
+          size="small"
+          fill="outline"
+          color="danger"
+          [disabled]="busyId() === item.id"
+          (click)="cancelWaitlist(item)"
+          >Leave waitlist</ion-button
+        >
+        }
+        <p class="profile-muted-state">Openings are notified in first-joined order and are not held.</p>
+      </article>
+      }
+    </section>
+    } @if (loading()) {
     <section class="booking-list" aria-hidden="true">
       @for (item of [1, 2, 3]; track item) {
       <article class="surface-card skeleton-layout skeleton-layout--booking">
@@ -28,7 +57,8 @@
           <span class="status-badge" [attr.data-status]="booking.status">{{ booking.status }}</span>
         </div>
         <p>
-          <strong>{{ booking.startUtc | date: 'EEEE, d MMMM' }}</strong> at {{ booking.startUtc | date: 'shortTime' }}
+          <strong>{{ booking.startUtc | date: 'EEEE, d MMMM' : booking.timeZone }}</strong> at {{ booking.startUtc |
+          date: 'shortTime' : booking.timeZone }}
         </p>
         @if (booking.status === 'Pending' || booking.status === 'Confirmed') {
         <ion-button
@@ -41,7 +71,26 @@
           (click)="cancel(booking)"
           >{{ busyId() === booking.id ? 'Cancelling…' : 'Cancel booking' }}</ion-button
         >
-        } @if (booking.status === 'Completed') {
+        @if (canReschedule(booking)) {
+        <ion-button
+          size="small"
+          fill="outline"
+          [routerLink]="['/book', booking.staffMemberId, booking.offeringId]"
+          [queryParams]="{ reschedule: booking.id, concurrency: booking.concurrencyToken, business: booking.businessName, service: booking.serviceName, professional: booking.staffName, duration: booking.durationMinutes, price: booking.price }"
+          >Reschedule</ion-button
+        >
+        } @else {
+        <p class="profile-muted-state">
+          Rescheduling closes 24 hours before the appointment. {{ booking.cancellationPolicy }}
+        </p>
+        } } @if (booking.status === 'Completed') {
+        <ion-button
+          size="small"
+          fill="outline"
+          [routerLink]="['/book', booking.staffMemberId, booking.offeringId]"
+          [queryParams]="{ business: booking.businessName, service: booking.serviceName, professional: booking.staffName, duration: booking.durationMinutes, price: booking.price }"
+          >Book this service again</ion-button
+        >
         <div class="review-panel">
           <p class="eyebrow">Share your experience</p>
           @if (reviewFor(booking.id); as existing) {

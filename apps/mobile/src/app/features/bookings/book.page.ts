@@ -24,6 +24,16 @@ interface TimeGroup {
   label: string;
   slots: Slot[];
 }
+interface BookingOption {
+  offeringId: string;
+  staffId: string;
+  staffName: string;
+  earliestStartUtc: string | null;
+}
+interface BookingOptions {
+  timeZone: string;
+  professionals: BookingOption[];
+}
 
 @Component({
   selector: 'app-book',
@@ -48,71 +58,82 @@ export class BookPage {
   private readonly fb = inject(FormBuilder);
   private readonly network = inject(NetworkStatusService);
   private readonly analytics = inject(ExperienceAnalyticsService);
-  private readonly staffId = this.route.snapshot.paramMap.get('staffId')!;
-  private readonly offeringId = this.route.snapshot.paramMap.get('offeringId')!;
-  private readonly rangeStart = this.startOfTomorrow();
+  readonly staffId = signal(this.route.snapshot.paramMap.get('staffId')!);
+  readonly offeringId = signal(this.route.snapshot.paramMap.get('offeringId')!);
+  readonly monthCursor = signal(this.monthStart(this.startOfTomorrow()));
+  readonly maximumMonth = this.monthStart(
+    new Date(this.startOfTomorrow().getFullYear(), this.startOfTomorrow().getMonth() + 5, 1),
+  );
 
   readonly serviceName = this.route.snapshot.queryParamMap.get('service') ?? 'Beauty appointment';
-  readonly staffName = this.route.snapshot.queryParamMap.get('professional') ?? 'Your professional';
+  readonly staffName = signal(this.route.snapshot.queryParamMap.get('professional') ?? 'Your professional');
   readonly businessName = this.route.snapshot.queryParamMap.get('business') ?? 'Selected studio';
   readonly durationMinutes = Number(this.route.snapshot.queryParamMap.get('duration')) || null;
   readonly price = Number(this.route.snapshot.queryParamMap.get('price')) || null;
-  readonly timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'your local time zone';
+  readonly viewerTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'your local time zone';
+  readonly salonTimeZone = signal('Africa/Johannesburg');
+  readonly rescheduleBookingId = this.route.snapshot.queryParamMap.get('reschedule');
+  readonly rescheduleConcurrencyToken = this.route.snapshot.queryParamMap.get('concurrency');
 
   readonly slots = signal<Slot[]>([]);
-  readonly selectedDate = signal<string>(this.localDateKey(this.rangeStart));
-  readonly calendarDays = computed<CalendarDay[]>(() =>
-    Array.from({ length: 14 }, (_, offset) => {
-      const date = new Date(this.rangeStart);
+  readonly selectedDate = signal<string>('');
+  readonly calendarDays = computed<CalendarDay[]>(() => {
+    const start = this.rangeStart();
+    const length = this.daysInRange(start, this.rangeEnd());
+    return Array.from({ length }, (_, offset) => {
+      const date = new Date(start);
       date.setDate(date.getDate() + offset);
       const key = this.localDateKey(date);
-      const slotCount = this.slots().filter((slot) => this.localDateKey(new Date(slot.startUtc)) === key).length;
+      const slotCount = this.slots().filter((slot) => this.salonDateKey(slot.startUtc) === key).length;
       return { key, date, available: slotCount > 0, slotCount };
-    }),
-  );
+    });
+  });
   readonly availableDates = computed(() =>
     this.calendarDays()
       .filter((day) => day.available)
       .map((day) => day.key),
   );
   readonly slotsForSelectedDate = computed(() =>
-    this.slots().filter((slot) => this.localDateKey(new Date(slot.startUtc)) === this.selectedDate()),
+    this.slots().filter((slot) => this.salonDateKey(slot.startUtc) === this.selectedDate()),
   );
   readonly timeGroups = computed<TimeGroup[]>(() => {
     const slots = this.slotsForSelectedDate();
     return [
-      { label: 'Morning', slots: slots.filter((slot) => new Date(slot.startUtc).getHours() < 12) },
+      { label: 'Morning', slots: slots.filter((slot) => this.salonHour(slot.startUtc) < 12) },
       {
         label: 'Afternoon',
         slots: slots.filter((slot) => {
-          const hour = new Date(slot.startUtc).getHours();
+          const hour = this.salonHour(slot.startUtc);
           return hour >= 12 && hour < 17;
         }),
       },
-      { label: 'Evening', slots: slots.filter((slot) => new Date(slot.startUtc).getHours() >= 17) },
+      { label: 'Evening', slots: slots.filter((slot) => this.salonHour(slot.startUtc) >= 17) },
     ].filter((group) => group.slots.length > 0);
   });
   readonly error = signal<string | null>(null);
   readonly loading = signal(true);
   readonly selectedSlot = signal<Slot | null>(null);
   readonly submitting = signal(false);
+  readonly options = signal<BookingOption[]>([]);
+  readonly waitlistMessage = signal<string | null>(null);
   readonly notesForm = this.fb.nonNullable.group({ notes: ['', Validators.maxLength(500)] });
 
   constructor() {
     this.analytics.record('BookingStarted');
+    this.loadOptions();
     this.loadAvailability();
   }
 
   loadAvailability(): void {
     this.loading.set(true);
     this.error.set(null);
-    const to = new Date(this.rangeStart);
-    to.setDate(to.getDate() + 13);
+    const from = this.rangeStart();
+    const to = this.rangeEnd();
     const params = new HttpParams()
-      .set('offeringId', this.offeringId)
-      .set('from', this.localDateKey(this.rangeStart))
+      .set('offeringId', this.offeringId())
+      .set('from', this.localDateKey(from))
       .set('to', this.localDateKey(to));
-    this.http.get<Slot[]>(`${environment.apiUrl}/api/v1/staff/${this.staffId}/availability`, { params }).subscribe({
+    this.http.get<Slot[]>(`${environment.apiUrl}/api/v1/staff/${this.staffId()}/availability`, { params }).subscribe({
       next: (items) => {
         this.slots.set(items);
         const first = this.calendarDays().find((day) => day.available);
@@ -124,6 +145,79 @@ export class BookPage {
         this.loading.set(false);
       },
     });
+  }
+
+  loadOptions(): void {
+    const params = new HttpParams().set('from', this.localDateKey(this.startOfTomorrow()));
+    this.http
+      .get<BookingOptions>(`${environment.apiUrl}/api/v1/offerings/${this.offeringId()}/booking-options`, { params })
+      .subscribe({
+        next: (value) => {
+          this.salonTimeZone.set(value.timeZone);
+          this.options.set(value.professionals);
+        },
+        error: () => undefined,
+      });
+  }
+
+  moveMonth(direction: number): void {
+    const next = new Date(this.monthCursor());
+    next.setMonth(next.getMonth() + direction);
+    const minimum = this.monthStart(this.startOfTomorrow());
+    if (next < minimum || next > this.maximumMonth) return;
+    this.monthCursor.set(next);
+    this.selectedSlot.set(null);
+    this.loadAvailability();
+  }
+
+  chooseEarliest(): void {
+    const current = this.options().find((item) => item.offeringId === this.offeringId());
+    if (!current?.earliestStartUtc) {
+      this.error.set('No appointment is currently available in the next 90 days.');
+      return;
+    }
+    const key = this.salonDateKey(current.earliestStartUtc);
+    const [year, month] = key.split('-').map(Number);
+    this.monthCursor.set(new Date(year, month - 1, 1));
+    this.selectedDate.set(key);
+    this.loadAvailability();
+  }
+
+  chooseProfessional(option: BookingOption): void {
+    this.staffId.set(option.staffId);
+    this.offeringId.set(option.offeringId);
+    this.staffName.set(option.staffName);
+    if (option.earliestStartUtc) {
+      const key = this.salonDateKey(option.earliestStartUtc);
+      const [year, month] = key.split('-').map(Number);
+      this.monthCursor.set(new Date(year, month - 1, 1));
+      this.selectedDate.set(key);
+    }
+    this.selectedSlot.set(null);
+    this.loadAvailability();
+  }
+
+  joinWaitlist(): void {
+    if (this.submitting()) return;
+    this.submitting.set(true);
+    this.http
+      .post(`${environment.apiUrl}/api/v1/bookings/waitlist`, {
+        offeringId: this.offeringId(),
+        fromDate: this.localDateKey(this.rangeStart()),
+        toDate: this.localDateKey(this.rangeEnd()),
+      })
+      .subscribe({
+        next: () => {
+          this.submitting.set(false);
+          this.waitlistMessage.set(
+            'You are on the waitlist for this date range. Glow will notify you in first-joined order if a matching time opens; the time will not be held.',
+          );
+        },
+        error: () => {
+          this.submitting.set(false);
+          this.error.set('You may already be on this waitlist, or the date range is no longer eligible.');
+        },
+      });
   }
 
   chooseDate(day: CalendarDay): void {
@@ -145,33 +239,37 @@ export class BookPage {
     this.error.set(null);
     this.submitting.set(true);
     const notes = this.notesForm.controls.notes.value.trim();
-    this.http
-      .post(`${environment.apiUrl}/api/v1/bookings`, {
-        offeringId: this.offeringId,
-        startUtc: slot.startUtc,
-        idempotencyKey: crypto.randomUUID(),
-        notes: notes || null,
-      })
-      .subscribe({
-        next: () => {
-          this.analytics.record('BookingCompleted');
-          this.selectedSlot.set(null);
-          this.submitting.set(false);
-          void this.router.navigateByUrl('/bookings');
-        },
-        error: (error: HttpErrorResponse) => {
-          this.submitting.set(false);
-          if (error.status === 0) {
-            this.error.set(
-              'The connection dropped before the request completed. Your selection and notes are preserved; check My bookings before trying again.',
-            );
-            return;
-          }
-          this.error.set('That time has just become unavailable. Choose another available time.');
-          this.selectedSlot.set(null);
-          this.loadAvailability();
-        },
-      });
+    const url = this.rescheduleBookingId
+      ? `${environment.apiUrl}/api/v1/bookings/${this.rescheduleBookingId}/reschedule`
+      : `${environment.apiUrl}/api/v1/bookings`;
+    const body = this.rescheduleBookingId
+      ? { startUtc: slot.startUtc, concurrencyToken: this.rescheduleConcurrencyToken }
+      : {
+          offeringId: this.offeringId(),
+          startUtc: slot.startUtc,
+          idempotencyKey: crypto.randomUUID(),
+          notes: notes || null,
+        };
+    this.http.post(url, body).subscribe({
+      next: () => {
+        this.analytics.record('BookingCompleted');
+        this.selectedSlot.set(null);
+        this.submitting.set(false);
+        void this.router.navigateByUrl(this.rescheduleBookingId ? '/bookings?rescheduled=true' : '/bookings');
+      },
+      error: (error: HttpErrorResponse) => {
+        this.submitting.set(false);
+        if (error.status === 0) {
+          this.error.set(
+            'The connection dropped before the request completed. Your selection and notes are preserved; check My bookings before trying again.',
+          );
+          return;
+        }
+        this.error.set('That time has just become unavailable. Choose another available time.');
+        this.selectedSlot.set(null);
+        this.loadAvailability();
+      },
+    });
   }
   goBack(): void {
     const navigationId = typeof window === 'undefined' ? 0 : Number(window.history.state?.navigationId ?? 0);
@@ -186,6 +284,40 @@ export class BookPage {
     date.setHours(0, 0, 0, 0);
     date.setDate(date.getDate() + 1);
     return date;
+  }
+  private rangeStart(): Date {
+    const cursor = new Date(this.monthCursor());
+    const tomorrow = this.startOfTomorrow();
+    return cursor.getFullYear() === tomorrow.getFullYear() && cursor.getMonth() === tomorrow.getMonth()
+      ? tomorrow
+      : cursor;
+  }
+  private rangeEnd(): Date {
+    const cursor = this.monthCursor();
+    return new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
+  }
+  private monthStart(date: Date): Date {
+    return new Date(date.getFullYear(), date.getMonth(), 1);
+  }
+  private daysInRange(from: Date, to: Date): number {
+    return Math.floor((to.getTime() - from.getTime()) / 86_400_000) + 1;
+  }
+  private salonDateKey(value: string): string {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: this.salonTimeZone(),
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(value));
+    const find = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+    return `${find('year')}-${find('month')}-${find('day')}`;
+  }
+  private salonHour(value: string): number {
+    return Number(
+      new Intl.DateTimeFormat('en-ZA', { timeZone: this.salonTimeZone(), hour: '2-digit', hourCycle: 'h23' }).format(
+        new Date(value),
+      ),
+    );
   }
   private localDateKey(date: Date): string {
     const year = date.getFullYear();

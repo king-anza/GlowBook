@@ -31,8 +31,15 @@ describe('BookingsPage', () => {
       startUtc: '2026-11-10T07:00:00Z',
       status: 'Confirmed',
       concurrencyToken: 'version-1',
+      staffMemberId: 'staff-1',
+      offeringId: 'offering-1',
+      price: 350,
+      durationMinutes: 60,
+      timeZone: 'Africa/Johannesburg',
+      cancellationPolicy: 'Cancel 24 hours ahead.',
     };
     http.expectOne(`${environment.apiUrl}/api/v1/bookings`).flush([booking]);
+    http.expectOne(`${environment.apiUrl}/api/v1/bookings/waitlist`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/reviews`).flush([]);
     expect(page.loading()).toBe(false);
 
@@ -44,6 +51,7 @@ describe('BookingsPage', () => {
     expect(cancellation.request.body).toEqual({ reason: null, concurrencyToken: 'version-1' });
     cancellation.flush(null);
     http.expectOne(`${environment.apiUrl}/api/v1/bookings`).flush([]);
+    http.expectOne(`${environment.apiUrl}/api/v1/bookings/waitlist`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/reviews`).flush([]);
     expect(page.bookings()).toEqual([]);
     http.verify();

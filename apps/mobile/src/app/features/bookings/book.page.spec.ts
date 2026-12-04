@@ -46,6 +46,14 @@ describe('BookPage', () => {
     end.setMinutes(end.getMinutes() + 30);
     const dateKey = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
     const slot = { startUtc: tomorrow.toISOString(), endUtc: end.toISOString() };
+    http
+      .expectOne((request) => request.url.endsWith('/api/v1/offerings/offering-1/booking-options'))
+      .flush({
+        timeZone: 'Africa/Johannesburg',
+        professionals: [
+          { offeringId: 'offering-1', staffId: 'staff-1', staffName: 'Customer Test', earliestStartUtc: slot.startUtc },
+        ],
+      });
     http.expectOne((request) => request.url.endsWith('/api/v1/staff/staff-1/availability')).flush([slot]);
     expect(page.availableDates()).toEqual([dateKey]);
     expect(page.selectedDate()).toBe(dateKey);
@@ -62,6 +70,51 @@ describe('BookPage', () => {
     page.book(slot);
     http.expectNone(`${environment.apiUrl}/api/v1/bookings`);
     expect(page.error()).toContain('Nothing was queued');
+    http.verify();
+  });
+
+  it('submits a concurrency-safe reschedule and supports waitlist opt-in', async () => {
+    await TestBed.configureTestingModule({
+      imports: [BookPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ExperienceAnalyticsService, useValue: { record: vi.fn() } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ staffId: 'staff-1', offeringId: 'offering-1' }),
+              queryParamMap: convertToParamMap({ reschedule: 'booking-1', concurrency: 'version-1' }),
+            },
+          },
+        },
+      ],
+    }).compileComponents();
+    const http = TestBed.inject(HttpTestingController);
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const page = TestBed.createComponent(BookPage).componentInstance;
+    const start = new Date(Date.now() + 3 * 86_400_000);
+    start.setUTCHours(7, 0, 0, 0);
+    const slot = { startUtc: start.toISOString(), endUtc: new Date(start.getTime() + 3_600_000).toISOString() };
+    http
+      .expectOne((request) => request.url.includes('/booking-options'))
+      .flush({ timeZone: 'Africa/Johannesburg', professionals: [] });
+    http.expectOne((request) => request.url.includes('/availability')).flush([slot]);
+
+    page.book(slot);
+    const reschedule = http.expectOne(`${environment.apiUrl}/api/v1/bookings/booking-1/reschedule`);
+    expect(reschedule.request.body).toEqual({ startUtc: slot.startUtc, concurrencyToken: 'version-1' });
+    reschedule.flush(null);
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/bookings?rescheduled=true');
+
+    page.joinWaitlist();
+    const waitlist = http.expectOne(`${environment.apiUrl}/api/v1/bookings/waitlist`);
+    expect(waitlist.request.body.offeringId).toBe('offering-1');
+    waitlist.flush({});
+    expect(page.waitlistMessage()).toContain('first-joined order');
     http.verify();
   });
 });

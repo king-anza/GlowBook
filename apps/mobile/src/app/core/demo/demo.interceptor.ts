@@ -111,6 +111,12 @@ let bookings: Record<string, unknown>[] = [
     businessName: 'Nomsa Braid Studio',
     serviceName: 'Medium knotless braids',
     staffName: 'Nomsa Braid',
+    staffMemberId: 'nomsa-staff',
+    offeringId: 'nomsa-offering',
+    price: 320,
+    durationMinutes: 90,
+    timeZone: 'Africa/Johannesburg',
+    cancellationPolicy: 'Please cancel at least 24 hours before your appointment.',
     startUtc: timeOnDate(2, '09:00:00'),
     status: 'Confirmed',
     concurrencyToken: 'demo-upcoming-token',
@@ -120,11 +126,18 @@ let bookings: Record<string, unknown>[] = [
     businessName: 'Lumi Nail Bar',
     serviceName: 'Gel overlay manicure',
     staffName: 'Lumi Nail',
+    staffMemberId: 'lumi-staff',
+    offeringId: 'lumi-offering',
+    price: 280,
+    durationMinutes: 90,
+    timeZone: 'Africa/Johannesburg',
+    cancellationPolicy: 'Please cancel at least 24 hours before your appointment.',
     startUtc: timeOnDate(-7, '11:30:00'),
     status: 'Completed',
     concurrencyToken: 'demo-completed-token',
   },
 ];
+let demoWaitlist: Record<string, unknown>[] = [];
 let reviews: Record<string, unknown>[] = [
   {
     id: 'demo-booking-review',
@@ -170,6 +183,21 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
     return response(businessReviews(path.split('/')[4]));
   if (path.startsWith('/api/v1/businesses/') && method === 'GET') return response(businessDetail(path.split('/')[4]));
   if (path.startsWith('/api/v1/staff/') && path.endsWith('/availability') && method === 'GET') return response(slots());
+  if (path.startsWith('/api/v1/offerings/') && path.endsWith('/booking-options') && method === 'GET') {
+    const offeringId = path.split('/')[4];
+    const business = businesses.find((item) => item.id === offeringBusiness(offeringId)) ?? businesses[0];
+    return response({
+      timeZone: 'Africa/Johannesburg',
+      professionals: [
+        {
+          offeringId,
+          staffId: `${business.id}-staff`,
+          staffName: staffName(business),
+          earliestStartUtc: slots()[0].startUtc,
+        },
+      ],
+    });
+  }
 
   if (path === '/api/v1/auth/login' && method === 'POST') return response(tokens());
   if (path.startsWith('/api/v1/auth/register/') && method === 'POST') return response(null, 202);
@@ -219,6 +247,31 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
     return response({ ...(request.body as object), pushAvailable: false });
 
   if (path === '/api/v1/bookings' && method === 'GET') return response(bookings);
+  if (path === '/api/v1/bookings/waitlist' && method === 'GET') return response(demoWaitlist);
+  if (path === '/api/v1/bookings/waitlist' && method === 'POST') {
+    const body = request.body as { offeringId: string; fromDate: string; toDate: string };
+    const business = businesses.find((item) => item.id === offeringBusiness(body.offeringId)) ?? businesses[0];
+    const item = {
+      id: crypto.randomUUID(),
+      offeringId: body.offeringId,
+      businessName: business.tradingName,
+      serviceName: serviceName(business),
+      staffName: staffName(business),
+      fromDate: body.fromDate,
+      toDate: body.toDate,
+      expiresAtUtc: `${body.toDate}T22:00:00Z`,
+      status: 'Active',
+      offeredStartUtc: null,
+    };
+    demoWaitlist = [item, ...demoWaitlist];
+    return response(item);
+  }
+  if (path.startsWith('/api/v1/bookings/waitlist/') && method === 'DELETE') {
+    demoWaitlist = demoWaitlist.map((item) =>
+      item['id'] === path.split('/')[5] ? { ...item, status: 'Cancelled' } : item,
+    );
+    return response(null, 204);
+  }
   if (path === '/api/v1/bookings' && method === 'POST') {
     const body = request.body as { offeringId: string; startUtc: string };
     const business = businesses.find((item) => item.id === offeringBusiness(body.offeringId)) ?? businesses[0];
@@ -228,6 +281,12 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
         businessName: business.tradingName,
         serviceName: serviceName(business),
         staffName: staffName(business),
+        staffMemberId: `${business.id}-staff`,
+        offeringId: body.offeringId,
+        price: business.fromPrice,
+        durationMinutes: 90,
+        timeZone: 'Africa/Johannesburg',
+        cancellationPolicy: 'Please cancel at least 24 hours before your appointment.',
         startUtc: body.startUtc,
         status: 'Pending',
         concurrencyToken: crypto.randomUUID(),
@@ -235,6 +294,16 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
       ...bookings,
     ];
     return response(bookings[0]);
+  }
+  if (path.startsWith('/api/v1/bookings/') && path.endsWith('/reschedule') && method === 'POST') {
+    const id = path.split('/')[4];
+    const body = request.body as { startUtc: string };
+    bookings = bookings.map((item) =>
+      item['id'] === id
+        ? { ...item, startUtc: body.startUtc, status: 'Pending', concurrencyToken: crypto.randomUUID() }
+        : item,
+    );
+    return response({});
   }
   if (path.startsWith('/api/v1/bookings/') && path.endsWith('/cancel') && method === 'POST') {
     const id = path.split('/')[4];

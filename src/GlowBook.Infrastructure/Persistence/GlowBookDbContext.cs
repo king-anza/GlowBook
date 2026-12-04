@@ -30,6 +30,8 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
     public DbSet<BlockedTime> BlockedTimes => Set<BlockedTime>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<BookingStatusHistory> BookingStatusHistory => Set<BookingStatusHistory>();
+    public DbSet<BookingRescheduleHistory> BookingRescheduleHistory => Set<BookingRescheduleHistory>();
+    public DbSet<BookingWaitlistEntry> BookingWaitlistEntries => Set<BookingWaitlistEntry>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
@@ -172,6 +174,20 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
         builder.Entity<BookingStatusHistory>(entity =>
         {
             entity.Property(x => x.PreviousStatus).HasConversion<string>().HasMaxLength(30); entity.Property(x => x.NewStatus).HasConversion<string>().HasMaxLength(30); entity.Property(x => x.Reason).HasMaxLength(500); entity.HasIndex(x => new { x.BookingId, x.ChangedAtUtc }); entity.HasOne(x => x.Booking).WithMany(x => x.StatusHistory).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<BookingRescheduleHistory>(entity =>
+        {
+            entity.HasIndex(x => new { x.BookingId, x.ChangedAtUtc });
+            entity.HasOne(x => x.Booking).WithMany(x => x.RescheduleHistory).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<BookingWaitlistEntry>(entity =>
+        {
+            entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
+            entity.HasIndex(x => new { x.ServiceOfferingId, x.Status, x.CreatedAtUtc });
+            entity.HasIndex(x => new { x.CustomerUserId, x.ServiceOfferingId }).IsUnique().HasFilter("\"Status\" = 'Active'");
+            entity.ToTable(table => table.HasCheckConstraint("CK_BookingWaitlist_DateRange", "\"FromDate\" <= \"ToDate\""));
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.CustomerUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.ServiceOffering).WithMany().HasForeignKey(x => x.ServiceOfferingId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<Review>(entity =>
         {

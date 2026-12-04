@@ -133,6 +133,31 @@ internal sealed class AvailabilityService(GlowBookDbContext db) : IAvailabilityS
             for (var time = window.Start; time.AddMinutes(offering.DurationMinutes) <= window.End; time = time.AddMinutes(step)) { var localStart = date.ToDateTime(time, DateTimeKind.Unspecified); var start = TimeZoneInfo.ConvertTimeToUtc(localStart, zone); var end = start.AddMinutes(offering.DurationMinutes); var blocked = await db.BlockedTimes.AnyAsync(x => x.StaffMemberId == staffId && x.StartUtc < end && x.EndUtc > start, ct) || await db.Bookings.AnyAsync(x => x.StaffMemberId == staffId && (x.Status == BookingStatus.Pending || x.Status == BookingStatus.Confirmed) && x.StartUtc < end && x.EndUtc > start, ct); if (!blocked && start > DateTime.UtcNow) slots.Add(new(start, end)); }
         return slots;
     }
+    public async Task<BookingOptionsDto?> BookingOptionsAsync(Guid offeringId, DateOnly from, CancellationToken ct)
+    {
+        var selected = await db.ServiceOfferings.AsNoTracking()
+            .Where(x => x.Id == offeringId && x.IsActive && x.Service.IsActive && x.BusinessLocation.IsActive
+                && x.Service.Business.ApprovalStatus == BusinessApprovalStatus.Approved)
+            .Select(x => new { x.ServiceId, x.BusinessLocation.TimeZone }).SingleOrDefaultAsync(ct);
+        if (selected is null) return null;
+        var offerings = await db.ServiceOfferings.AsNoTracking()
+            .Where(x => x.ServiceId == selected.ServiceId && x.IsActive && x.StaffMember.IsActive
+                && x.StaffMember.AcceptingBookings && x.BusinessLocation.IsActive)
+            .OrderBy(x => x.StaffMember.DisplayName)
+            .Select(x => new { x.Id, x.StaffMemberId, x.StaffMember.DisplayName }).ToArrayAsync(ct);
+        var options = new List<BookingProfessionalOptionDto>();
+        foreach (var item in offerings)
+        {
+            DateTime? earliest = null;
+            for (var cursor = from; cursor <= from.AddDays(89) && !earliest.HasValue; cursor = cursor.AddDays(32))
+            {
+                var end = new[] { cursor.AddDays(31), from.AddDays(89) }.Min();
+                earliest = (await SlotsAsync(item.StaffMemberId, item.Id, cursor, end, ct)).Select(x => (DateTime?)x.StartUtc).FirstOrDefault();
+            }
+            options.Add(new(item.Id, item.StaffMemberId, item.DisplayName, earliest));
+        }
+        return new(selected.TimeZone, options);
+    }
     private Task<bool> OwnsStaff(Guid ownerId, Guid staffId, CancellationToken ct) => db.StaffMembers.AnyAsync(x => x.Id == staffId && x.Business.OwnerUserId == ownerId, ct);
     private static bool Overlaps(DateTime start, DateTime end, DateTime otherStart, DateTime otherEnd) => start < otherEnd && end > otherStart;
     private static int OverlapMinutes(DateTime start, DateTime end, DateTime rangeStart, DateTime rangeEnd)

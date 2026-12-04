@@ -227,6 +227,10 @@ public sealed class MvpJourneyTests
         Assert.Equal(0, outsidePriceRange.TotalCount);
         var slots = await client.GetFromJsonAsync<List<Slot>>($"/api/v1/staff/{staffId}/availability?offeringId={offering.Id}&from={localDate:yyyy-MM-dd}&to={localDate:yyyy-MM-dd}");
         Assert.NotNull(slots); Assert.True(slots.Count >= 2);
+        var bookingOptions = await client.GetFromJsonAsync<BookingOptionsDto>($"/api/v1/offerings/{offering.Id}/booking-options?from={localDate:yyyy-MM-dd}");
+        Assert.Equal("Africa/Johannesburg", bookingOptions!.TimeZone);
+        Assert.Equal(staffId, Assert.Single(bookingOptions.Professionals).StaffId);
+        Assert.NotNull(Assert.Single(bookingOptions.Professionals).EarliestStartUtc);
 
         Authorize(client, customerToken);
         await SuccessAsync(client.PutAsJsonAsync($"/api/v1/discovery/saved/{business.Id}", new { }));
@@ -272,12 +276,24 @@ public sealed class MvpJourneyTests
         Authorize(client, customerToken);
         var second = await PostAsync<BookingDto>(client, "/api/v1/bookings", new { offeringId = offering.Id, startUtc = slots[1].StartUtc, idempotencyKey = "journey-cancel", notes = (string?)null });
         Authorize(client, intruderToken);
+        var waitlist = await PostAsync<WaitlistDto>(client, "/api/v1/bookings/waitlist", new { offeringId = offering.Id, fromDate = localDate, toDate = localDate });
+        Assert.Equal(GlowBook.Domain.Bookings.WaitlistStatus.Active, waitlist.Status);
         var forbiddenCustomerAction = await client.PostAsJsonAsync($"/api/v1/bookings/{second.Id}/cancel", new { reason = "Not mine", concurrencyToken = second.ConcurrencyToken });
         Assert.Equal(System.Net.HttpStatusCode.Conflict, forbiddenCustomerAction.StatusCode);
         var forbiddenProfessionalAction = await client.PostAsJsonAsync($"/api/v1/professional/bookings/{second.Id}/confirm", new { reason = "Not my business", concurrencyToken = second.ConcurrencyToken });
         Assert.Equal(System.Net.HttpStatusCode.Conflict, forbiddenProfessionalAction.StatusCode);
         Authorize(client, customerToken);
-        await SuccessAsync(client.PostAsJsonAsync($"/api/v1/bookings/{second.Id}/cancel", new { reason = "Plans changed", concurrencyToken = second.ConcurrencyToken }));
+        await SuccessAsync(client.PostAsJsonAsync($"/api/v1/bookings/{second.Id}/reschedule", new { startUtc = slots[0].StartUtc, concurrencyToken = second.ConcurrencyToken }));
+        var rescheduledBookings = await client.GetFromJsonAsync<List<BookingDto>>("/api/v1/bookings");
+        var rescheduled = Assert.Single(rescheduledBookings!, x => x.Id == second.Id);
+        Assert.Equal(slots[0].StartUtc, rescheduled.StartUtc);
+        Assert.Equal(GlowBook.Domain.Bookings.BookingStatus.Pending, rescheduled.Status);
+        await SuccessAsync(client.PostAsJsonAsync($"/api/v1/bookings/{second.Id}/cancel", new { reason = "Plans changed", concurrencyToken = rescheduled.ConcurrencyToken }));
+        Authorize(client, intruderToken);
+        var waitlistAfterOpening = await client.GetFromJsonAsync<List<WaitlistDto>>("/api/v1/bookings/waitlist");
+        Assert.Equal(GlowBook.Domain.Bookings.WaitlistStatus.Notified, Assert.Single(waitlistAfterOpening!).Status);
+        var openingNotifications = await client.GetFromJsonAsync<NotificationPage>("/api/v1/notifications");
+        Assert.Contains(openingNotifications!.Items, x => x.EventType == "WaitlistOpening" && x.ActionUrl.Contains(waitlist.Id.ToString()));
         var customerBookings = await client.GetFromJsonAsync<List<BookingDto>>("/api/v1/bookings");
         Assert.Contains(customerBookings!, x => x.Id == second.Id && x.Status == BookingStatus.Cancelled);
 

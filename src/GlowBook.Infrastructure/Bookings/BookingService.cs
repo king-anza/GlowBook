@@ -58,11 +58,92 @@ internal sealed class BookingService(GlowBookDbContext db, IAvailabilityService 
         db.BookingStatusHistory.Add(new BookingStatusHistory { Id = Guid.NewGuid(), BookingId = booking.Id, PreviousStatus = previous, NewStatus = target, ActorUserId = actorId, Reason = request.Reason?.Trim(), ChangedAtUtc = changedAt });
         db.Notifications.Add(Notification(professional ? booking.CustomerUserId : booking.Business.OwnerUserId, $"Booking{target}", booking.Id, !professional));
         db.AuditLogs.Add(Audit(actorId, $"Booking{target}", booking.Id, request.Reason?.Trim()));
+        if (target is BookingStatus.Cancelled or BookingStatus.Rejected) await NotifyNextWaitlistAsync(booking, booking.StartUtc, ct);
         await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return BookingTransitionResult.Success;
     }
+    public async Task<BookingTransitionResult> RescheduleAsync(Guid customerId, Guid id, RescheduleBookingRequest request, CancellationToken ct)
+    {
+        var booking = await Query().SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (booking is null || booking.CustomerUserId != customerId) return BookingTransitionResult.Rejected;
+        if (booking.ConcurrencyToken != request.ConcurrencyToken) return BookingTransitionResult.Stale;
+        if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed) || booking.StartUtc <= DateTime.UtcNow.AddHours(24)) return BookingTransitionResult.InvalidTransition;
+        var start = request.StartUtc.UtcDateTime;
+        if (start == booking.StartUtc) return BookingTransitionResult.InvalidTransition;
+        var offering = await db.ServiceOfferings.AsNoTracking().SingleAsync(x => x.Id == booking.ServiceOfferingId, ct);
+        var end = start.AddMinutes(booking.DurationMinutesSnapshot + offering.BufferMinutes);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({booking.StaffMemberId.ToString()}))", ct);
+        if (await db.Bookings.AnyAsync(x => x.Id != id && x.StaffMemberId == booking.StaffMemberId && Occupying.Contains(x.Status) && x.StartUtc < end && x.EndUtc > start, ct)) return BookingTransitionResult.InvalidTransition;
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(booking.BusinessLocation.TimeZone);
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(start, zone));
+        var slots = await availability.SlotsAsync(booking.StaffMemberId, booking.ServiceOfferingId, date, date, ct);
+        if (!slots.Any(x => x.StartUtc == start)) return BookingTransitionResult.InvalidTransition;
+        var previousStart = booking.StartUtc; var previousEnd = booking.EndUtc; var previousStatus = booking.Status; var now = DateTime.UtcNow;
+        booking.StartUtc = start; booking.EndUtc = end; booking.Status = BookingStatus.Pending; booking.ConfirmedAtUtc = null; booking.ConcurrencyToken = Guid.NewGuid();
+        db.BookingRescheduleHistory.Add(new() { Id = Guid.NewGuid(), BookingId = id, PreviousStartUtc = previousStart, PreviousEndUtc = previousEnd, NewStartUtc = start, NewEndUtc = end, ActorUserId = customerId, ChangedAtUtc = now });
+        if (previousStatus == BookingStatus.Confirmed) db.BookingStatusHistory.Add(new() { Id = Guid.NewGuid(), BookingId = id, PreviousStatus = previousStatus, NewStatus = BookingStatus.Pending, ActorUserId = customerId, Reason = "Rescheduled; confirmation required", ChangedAtUtc = now });
+        db.Notifications.Add(Notification(booking.Business.OwnerUserId, "BookingRescheduled", id, true));
+        db.AuditLogs.Add(Audit(customerId, "BookingRescheduled", id, $"{previousStart:O} -> {start:O}"));
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { await transaction.RollbackAsync(ct); return BookingTransitionResult.Stale; }
+        await NotifyNextWaitlistAsync(booking, previousStart, ct);
+        await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return BookingTransitionResult.Success;
+    }
+
+    public async Task<WaitlistDto?> JoinWaitlistAsync(Guid customerId, WaitlistRequest request, CancellationToken ct)
+    {
+        var offering = await db.ServiceOfferings.Include(x => x.Service).ThenInclude(x => x.Business).Include(x => x.StaffMember).Include(x => x.BusinessLocation)
+            .SingleOrDefaultAsync(x => x.Id == request.OfferingId && x.IsActive && x.Service.IsActive && x.StaffMember.IsActive && x.StaffMember.AcceptingBookings && x.BusinessLocation.IsActive && x.Service.Business.ApprovalStatus == BusinessApprovalStatus.Approved, ct);
+        if (offering is null) return null;
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(offering.BusinessLocation.TimeZone);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone));
+        if (request.FromDate < today || request.ToDate < request.FromDate || request.ToDate.DayNumber - request.FromDate.DayNumber > 31 || request.ToDate > today.AddDays(90)
+            || await db.BookingWaitlistEntries.AnyAsync(x => x.CustomerUserId == customerId && x.ServiceOfferingId == request.OfferingId && x.Status == WaitlistStatus.Active, ct)) return null;
+        var expires = TimeZoneInfo.ConvertTimeToUtc(request.ToDate.AddDays(1).ToDateTime(TimeOnly.MinValue), zone);
+        var item = new BookingWaitlistEntry { Id = Guid.NewGuid(), CustomerUserId = customerId, ServiceOfferingId = request.OfferingId, FromDate = request.FromDate, ToDate = request.ToDate, ExpiresAtUtc = expires, CreatedAtUtc = DateTime.UtcNow };
+        db.BookingWaitlistEntries.Add(item); db.AuditLogs.Add(new AuditLog { Id = Guid.NewGuid(), ActorUserId = customerId, Action = "BookingWaitlistJoined", SubjectType = "BookingWaitlist", SubjectId = item.Id, Details = $"{request.FromDate:O} to {request.ToDate:O}", OccurredAtUtc = DateTime.UtcNow });
+        await db.SaveChangesAsync(ct); item.ServiceOffering = offering; return MapWaitlist(item);
+    }
+
+    public async Task<IReadOnlyCollection<WaitlistDto>> CustomerWaitlistAsync(Guid customerId, CancellationToken ct)
+    {
+        await db.BookingWaitlistEntries.Where(x => x.CustomerUserId == customerId && x.Status == WaitlistStatus.Active && x.ExpiresAtUtc <= DateTime.UtcNow)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, WaitlistStatus.Expired), ct);
+        return (await WaitlistQuery().Where(x => x.CustomerUserId == customerId).OrderByDescending(x => x.CreatedAtUtc).Take(100).ToArrayAsync(ct)).Select(MapWaitlist).ToArray();
+    }
+
+    public async Task<bool> CancelWaitlistAsync(Guid customerId, Guid id, CancellationToken ct)
+    {
+        var item = await db.BookingWaitlistEntries.SingleOrDefaultAsync(x => x.Id == id && x.CustomerUserId == customerId && x.Status == WaitlistStatus.Active, ct);
+        if (item is null) return false;
+        item.Status = WaitlistStatus.Cancelled;
+        db.AuditLogs.Add(new AuditLog { Id = Guid.NewGuid(), ActorUserId = customerId, Action = "BookingWaitlistCancelled", SubjectType = "BookingWaitlist", SubjectId = id, OccurredAtUtc = DateTime.UtcNow });
+        await db.SaveChangesAsync(ct); return true;
+    }
+
+    private async Task NotifyNextWaitlistAsync(Booking booking, DateTime releasedStartUtc, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({$"waitlist:{booking.ServiceOfferingId}"}))", ct);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(booking.BusinessLocation.TimeZone);
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(releasedStartUtc, zone));
+        if (!(await availability.SlotsAsync(booking.StaffMemberId, booking.ServiceOfferingId, date, date, ct)).Any(x => x.StartUtc == releasedStartUtc)) return;
+        await db.BookingWaitlistEntries.Where(x => x.Status == WaitlistStatus.Active && x.ExpiresAtUtc <= DateTime.UtcNow)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, WaitlistStatus.Expired), ct);
+        var next = await db.BookingWaitlistEntries.Where(x => x.ServiceOfferingId == booking.ServiceOfferingId && x.Status == WaitlistStatus.Active
+                && x.FromDate <= date && x.ToDate >= date && x.CustomerUserId != booking.CustomerUserId)
+            .OrderBy(x => x.CreatedAtUtc).FirstOrDefaultAsync(ct);
+        if (next is null) return;
+        next.Status = WaitlistStatus.Notified; next.NotifiedAtUtc = DateTime.UtcNow; next.OfferedStartUtc = releasedStartUtc;
+        db.AuditLogs.Add(new AuditLog { Id = Guid.NewGuid(), Action = "BookingWaitlistNotified", SubjectType = "BookingWaitlist", SubjectId = next.Id, Details = releasedStartUtc.ToString("O"), OccurredAtUtc = DateTime.UtcNow });
+        db.Notifications.Add(new Notification { Id = Guid.NewGuid(), RecipientUserId = next.CustomerUserId, EventType = "WaitlistOpening",
+            Title = "An appointment opened up", Message = "A matching time is available. It is not held, so book soon if it suits you.",
+            ActionUrl = $"/book/{booking.StaffMemberId}/{booking.ServiceOfferingId}?waitlist={next.Id}", SubjectType = "BookingWaitlist", SubjectId = next.Id, CreatedAtUtc = DateTime.UtcNow });
+    }
     private static bool AllowedProfessional(BookingStatus current, BookingStatus target) => (current, target) switch { (BookingStatus.Pending, BookingStatus.Confirmed or BookingStatus.Rejected or BookingStatus.Cancelled) => true, (BookingStatus.Confirmed, BookingStatus.Completed or BookingStatus.NoShow or BookingStatus.Cancelled) => true, _ => false };
-    private IQueryable<Booking> Query() => db.Bookings.Include(x => x.Business).Include(x => x.StaffMember).Include(x => x.StatusHistory);
-    private static BookingDto Map(Booking x) => new(x.Id, x.CustomerUserId, x.BusinessId, x.StaffMemberId, x.StaffMember.DisplayName, x.Business.TradingName, x.ServiceNameSnapshot, x.PriceSnapshot, x.DurationMinutesSnapshot, x.StartUtc, x.EndUtc, x.Status, x.ConcurrencyToken);
+    private IQueryable<Booking> Query() => db.Bookings.Include(x => x.Business).Include(x => x.BusinessLocation).Include(x => x.StaffMember).Include(x => x.StatusHistory);
+    private IQueryable<BookingWaitlistEntry> WaitlistQuery() => db.BookingWaitlistEntries.Include(x => x.ServiceOffering).ThenInclude(x => x.Service).ThenInclude(x => x.Business).Include(x => x.ServiceOffering).ThenInclude(x => x.StaffMember);
+    private static BookingDto Map(Booking x) => new(x.Id, x.CustomerUserId, x.BusinessId, x.StaffMemberId, x.ServiceOfferingId, x.StaffMember.DisplayName, x.Business.TradingName, x.ServiceNameSnapshot, x.PriceSnapshot, x.DurationMinutesSnapshot, x.StartUtc, x.EndUtc, x.Status, x.ConcurrencyToken, x.BusinessLocation.TimeZone, x.Business.CancellationPolicy);
+    private static WaitlistDto MapWaitlist(BookingWaitlistEntry x) => new(x.Id, x.ServiceOfferingId, x.ServiceOffering.Service.Business.TradingName, x.ServiceOffering.Service.Name, x.ServiceOffering.StaffMember.DisplayName, x.FromDate, x.ToDate, x.ExpiresAtUtc, x.Status, x.OfferedStartUtc, x.CreatedAtUtc);
     private static Notification Notification(Guid recipientId, string eventType, Guid bookingId, bool professionalRecipient = false)
     {
         var state = eventType.Replace("Booking", string.Empty);

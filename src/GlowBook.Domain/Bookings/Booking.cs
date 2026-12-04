@@ -30,6 +30,7 @@ public sealed class Booking
     public StaffMember StaffMember { get; set; } = null!;
     public ServiceOffering ServiceOffering { get; set; } = null!;
     public ICollection<BookingStatusHistory> StatusHistory { get; set; } = [];
+    public ICollection<BookingRescheduleHistory> RescheduleHistory { get; set; } = [];
 }
 
 public sealed class BookingStatusHistory
@@ -42,4 +43,34 @@ public sealed class BookingStatusHistory
     public string? Reason { get; set; }
     public DateTime ChangedAtUtc { get; set; }
     public Booking Booking { get; set; } = null!;
+}
+
+public sealed class BookingRescheduleHistory
+{
+    public Guid Id { get; set; }
+    public Guid BookingId { get; set; }
+    public DateTime PreviousStartUtc { get; set; }
+    public DateTime PreviousEndUtc { get; set; }
+    public DateTime NewStartUtc { get; set; }
+    public DateTime NewEndUtc { get; set; }
+    public Guid ActorUserId { get; set; }
+    public DateTime ChangedAtUtc { get; set; }
+    public Booking Booking { get; set; } = null!;
+}
+
+public enum WaitlistStatus { Active, Notified, Cancelled, Expired }
+
+public sealed class BookingWaitlistEntry
+{
+    public Guid Id { get; set; }
+    public Guid CustomerUserId { get; set; }
+    public Guid ServiceOfferingId { get; set; }
+    public DateOnly FromDate { get; set; }
+    public DateOnly ToDate { get; set; }
+    public DateTime ExpiresAtUtc { get; set; }
+    public WaitlistStatus Status { get; set; } = WaitlistStatus.Active;
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime? NotifiedAtUtc { get; set; }
+    public DateTime? OfferedStartUtc { get; set; }
+    public ServiceOffering ServiceOffering { get; set; } = null!;
 }

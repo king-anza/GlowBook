@@ -5,8 +5,12 @@
       <section class="booking-main">
         <header class="page-heading booking-heading">
           <p class="eyebrow">BOOK YOUR APPOINTMENT</p>
-          <h1>Choose a date and time</h1>
-          <p>All times are displayed in <strong>{{ timeZone }}</strong>.</p>
+          <h1>{{ rescheduleBookingId ? 'Choose a new date and time' : 'Choose a date and time' }}</h1>
+          <p>
+            Salon times use <strong>{{ salonTimeZone() }}</strong>. Your device uses
+            <strong>{{ viewerTimeZone }}</strong>@if (viewerTimeZone !== salonTimeZone()) {, so check the date and
+            offset before requesting}.
+          </p>
           <a routerLink="/help" [queryParams]="{ topic: 'bookings' }">How booking requests work</a>
         </header>
         @if (error()) {
@@ -40,7 +44,13 @@
             </div>
             <span class="availability-key"><i></i> Available</span>
           </div>
-          <div class="booking-date-picker" aria-label="Next fourteen days">
+          <div class="booking-calendar-actions">
+            <ion-button size="small" fill="outline" (click)="moveMonth(-1)">Previous month</ion-button>
+            <strong>{{ monthCursor() | date: 'MMMM y' }}</strong>
+            <ion-button size="small" fill="outline" (click)="moveMonth(1)">Next month</ion-button>
+            <ion-button size="small" fill="clear" (click)="chooseEarliest()">Jump to earliest available</ion-button>
+          </div>
+          <div class="booking-date-picker" aria-label="Appointment month">
             @for (day of calendarDays(); track day.key) {
             <button
               type="button"
@@ -71,11 +81,11 @@
                 type="button"
                 class="booking-time"
                 [class.active]="selectedSlot()?.startUtc === slot.startUtc"
-                [attr.aria-label]="'Select ' + (slot.startUtc | date: 'shortTime')"
+                [attr.aria-label]="'Select ' + (slot.startUtc | date: 'shortTime' : salonTimeZone())"
                 (click)="chooseSlot(slot)"
               >
-                <strong>{{ slot.startUtc | date: 'shortTime' }}</strong
-                ><small>until {{ slot.endUtc | date: 'shortTime' }}</small></button
+                <strong>{{ slot.startUtc | date: 'shortTime' : salonTimeZone() }}</strong
+                ><small>until {{ slot.endUtc | date: 'shortTime' : salonTimeZone() }}</small></button
               >}
             </div>
           </section>
@@ -85,11 +95,29 @@
         </section>
         @if (!slots().length && !error()) {
         <div class="surface-card empty-state booking-empty">
-          <h2>No appointments in the next 14 days</h2>
+          <h2>No appointments this month</h2>
           <p>This professional may be fully booked or updating their schedule.</p>
-          <ion-button fill="outline" (click)="goBack()">Choose another professional</ion-button>
+          <ion-button fill="outline" [disabled]="submitting()" (click)="joinWaitlist()"
+            >Join this month’s waitlist</ion-button
+          >
+          <ion-button fill="clear" (click)="chooseEarliest()">Find earliest available</ion-button>
         </div>
-        } }
+        } } @if (waitlistMessage()) {
+        <p class="notice" role="status">{{ waitlistMessage() }}</p>
+        } @if (options().length > 1) {
+        <section class="surface-card booking-alternatives" aria-labelledby="alternatives-title">
+          <h2 id="alternatives-title">Other professionals for this service</h2>
+          <p>Compare the earliest server-confirmed opening for each professional.</p>
+          <div class="action-row">
+            @for (option of options(); track option.offeringId) { @if (option.offeringId !== offeringId()) {
+            <ion-button fill="outline" (click)="chooseProfessional(option)">
+              {{ option.staffName }} · {{ option.earliestStartUtc ? (option.earliestStartUtc | date: 'd MMM' :
+              salonTimeZone()) : 'No opening in 90 days' }}
+            </ion-button>
+            } }
+          </div>
+        </section>
+        }
       </section>
       <aside class="surface-card booking-summary" aria-label="Booking summary">
         <p class="eyebrow">YOUR APPOINTMENT</p>
@@ -101,7 +129,7 @@
           </div>
           <div>
             <dt>Professional</dt>
-            <dd>{{ staffName }}</dd>
+            <dd>{{ staffName() }}</dd>
           </div>
           @if(durationMinutes){
           <div>
@@ -118,12 +146,13 @@
         @if (selectedSlot(); as slot) {
         <div class="selected-appointment">
           <p class="eyebrow">SELECTED TIME</p>
-          <strong>{{ slot.startUtc | date: 'EEEE, d MMMM y' }}</strong
+          <strong>{{ slot.startUtc | date: 'EEEE, d MMMM y' : salonTimeZone() }}</strong
           ><span
-            >{{ slot.startUtc | date: 'shortTime' }}–{{ slot.endUtc | date: 'shortTime' }} · {{ slotDuration(slot) }}
-            min</span
+            >{{ slot.startUtc | date: 'shortTime' : salonTimeZone() }}–{{ slot.endUtc | date: 'shortTime' :
+            salonTimeZone() }} · {{ slotDuration(slot) }} min</span
           >
         </div>
+        @if (!rescheduleBookingId) {
         <form [formGroup]="notesForm">
           <ion-item class="field"
             ><ion-textarea
@@ -134,8 +163,11 @@
               formControlName="notes" /></ion-item
           ><small class="character-count">{{ notesForm.controls.notes.value.length }}/500</small>
         </form>
+        }
         <p class="booking-policy">
-          Your request remains pending until the professional confirms it. No payment is taken at this stage.
+          {{ rescheduleBookingId ? 'The new time returns to pending and must be confirmed again. Rescheduling is
+          available until 24 hours before the current appointment.' : 'Your request remains pending until the
+          professional confirms it. No payment is taken at this stage.' }}
         </p>
         <ion-button
           expand="block"
@@ -143,7 +175,8 @@
           [class.is-busy]="submitting()"
           [attr.aria-busy]="submitting()"
           (click)="book(slot)"
-          >{{ submitting() ? 'Sending request…' : 'Request appointment' }}</ion-button
+          >{{ submitting() ? 'Sending request…' : rescheduleBookingId ? 'Request new time' : 'Request appointment'
+          }}</ion-button
         ><ion-button expand="block" fill="clear" [disabled]="submitting()" (click)="selectedSlot.set(null)"
           >Change time</ion-button
         >

@@ -19,6 +19,7 @@ Glow by LunaMay is a modular-monolith mobile platform for discovering and bookin
 - `docs/commercial-validation.md` — no-charge featured, plan and loyalty/referral/voucher validation rules
 - `docs/discovery-experience.md` — optional location, private saved/recent salons and transparent collections
 - `docs/rich-professional-profiles.md` — staff portfolios, availability, trust labels and privacy-safe sharing
+- `docs/booking-confidence.md` — month availability, time zones, rescheduling, rebooking and fair waitlists
 
 ## Prerequisites
 
