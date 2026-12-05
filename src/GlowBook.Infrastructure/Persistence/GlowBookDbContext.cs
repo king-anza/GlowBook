@@ -25,6 +25,7 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
     public DbSet<ServiceCategory> ServiceCategories => Set<ServiceCategory>();
     public DbSet<Service> Services => Set<Service>();
     public DbSet<ServiceOffering> ServiceOfferings => Set<ServiceOffering>();
+    public DbSet<ServiceAddOn> ServiceAddOns => Set<ServiceAddOn>();
     public DbSet<WeeklyAvailability> WeeklyAvailabilities => Set<WeeklyAvailability>();
     public DbSet<AvailabilityException> AvailabilityExceptions => Set<AvailabilityException>();
     public DbSet<BlockedTime> BlockedTimes => Set<BlockedTime>();
@@ -133,7 +134,7 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
         });
         builder.Entity<ServiceOffering>(entity =>
         {
-            entity.Property(x => x.Price).HasPrecision(10, 2); entity.Property(x => x.ConcurrencyToken).IsConcurrencyToken();
+            entity.Property(x => x.Price).HasPrecision(10, 2); entity.Property(x => x.DepositAmount).HasPrecision(10, 2); entity.Property(x => x.EstimatedExtras).HasMaxLength(500); entity.Property(x => x.ConcurrencyToken).IsConcurrencyToken();
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_ServiceOffering_Price", "\"Price\" >= 0 AND \"Price\" <= 999999.99");
@@ -144,6 +145,12 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
             entity.HasOne(x => x.Service).WithMany(x => x.Offerings).HasForeignKey(x => x.ServiceId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.StaffMember).WithMany().HasForeignKey(x => x.StaffMemberId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.BusinessLocation).WithMany().HasForeignKey(x => x.BusinessLocationId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ServiceAddOn>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(100).IsRequired(); entity.Property(x => x.Price).HasPrecision(10, 2);
+            entity.HasIndex(x => new { x.ServiceOfferingId, x.DisplayOrder }).IsUnique();
+            entity.HasOne(x => x.ServiceOffering).WithMany(x => x.AddOns).HasForeignKey(x => x.ServiceOfferingId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<WeeklyAvailability>(entity =>
         {
@@ -165,7 +172,7 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
         });
         builder.Entity<Booking>(entity =>
         {
-            entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(30); entity.Property(x => x.ServiceNameSnapshot).HasMaxLength(150); entity.Property(x => x.PriceSnapshot).HasPrecision(10, 2); entity.Property(x => x.CustomerNotes).HasMaxLength(500); entity.Property(x => x.IdempotencyKey).HasMaxLength(100); entity.Property(x => x.ConcurrencyToken).IsConcurrencyToken();
+            entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(30); entity.Property(x => x.ServiceNameSnapshot).HasMaxLength(150); entity.Property(x => x.PriceSnapshot).HasPrecision(10, 2); entity.Property(x => x.AddOnsSnapshot).HasColumnType("text[]"); entity.Property(x => x.AddOnsTotalSnapshot).HasPrecision(10, 2); entity.Property(x => x.EstimatedTotalSnapshot).HasPrecision(10, 2); entity.Property(x => x.DepositAmountSnapshot).HasPrecision(10, 2); entity.Property(x => x.EstimatedExtrasSnapshot).HasMaxLength(500); entity.Property(x => x.CustomerNotes).HasMaxLength(500); entity.Property(x => x.IdempotencyKey).HasMaxLength(100); entity.Property(x => x.ConcurrencyToken).IsConcurrencyToken();
             entity.HasIndex(x => new { x.CustomerUserId, x.IdempotencyKey }).IsUnique(); entity.HasIndex(x => new { x.StaffMemberId, x.StartUtc, x.EndUtc });
             entity.ToTable(table => table.HasCheckConstraint("CK_Booking_Range", "\"StartUtc\" < \"EndUtc\""));
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.CustomerUserId).OnDelete(DeleteBehavior.Restrict);
@@ -209,6 +216,7 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
         builder.Entity<NotificationPreference>(entity =>
         {
             entity.HasKey(x => x.UserId);
+            entity.ToTable(table => table.HasCheckConstraint("CK_NotificationPreference_ReminderHours", "\"ReminderHoursBefore\" IN (2, 24, 48)"));
             entity.HasOne<ApplicationUser>().WithOne().HasForeignKey<NotificationPreference>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<PushDevice>(entity =>

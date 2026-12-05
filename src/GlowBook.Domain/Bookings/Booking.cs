@@ -19,6 +19,11 @@ public sealed class Booking
     public string ServiceNameSnapshot { get; set; } = string.Empty;
     public decimal PriceSnapshot { get; set; }
     public int DurationMinutesSnapshot { get; set; }
+    public string[] AddOnsSnapshot { get; set; } = [];
+    public decimal AddOnsTotalSnapshot { get; set; }
+    public decimal EstimatedTotalSnapshot { get; set; }
+    public decimal DepositAmountSnapshot { get; set; }
+    public string EstimatedExtrasSnapshot { get; set; } = string.Empty;
     public string? CustomerNotes { get; set; }
     public string IdempotencyKey { get; set; } = string.Empty;
     public DateTime CreatedAtUtc { get; set; }

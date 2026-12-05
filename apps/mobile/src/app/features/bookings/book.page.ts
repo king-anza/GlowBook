@@ -3,7 +3,7 @@ import { HttpClient, HttpParams, type HttpErrorResponse } from '@angular/common/
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { IonButton, IonContent, IonItem, IonTextarea } from '@ionic/angular';
+import { IonButton, IonCheckbox, IonContent, IonItem, IonTextarea } from '@ionic/angular';
 
 import { environment } from '../../../environments/environment';
 import { ExperienceAnalyticsService } from '../../core/analytics/experience-analytics.service';
@@ -29,9 +29,14 @@ interface BookingOption {
   staffId: string;
   staffName: string;
   earliestStartUtc: string | null;
+  basePrice?: number;
+  depositAmount?: number;
+  estimatedExtras?: string;
+  addOns?: { id: string; name: string; price: number }[];
 }
 interface BookingOptions {
   timeZone: string;
+  cancellationPolicy?: string;
   professionals: BookingOption[];
 }
 
@@ -45,6 +50,7 @@ interface BookingOptions {
     RouterLink,
     IonContent,
     IonButton,
+    IonCheckbox,
     IonItem,
     IonTextarea,
     FormBehaviorDirective,
@@ -72,6 +78,7 @@ export class BookPage {
   readonly price = Number(this.route.snapshot.queryParamMap.get('price')) || null;
   readonly viewerTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'your local time zone';
   readonly salonTimeZone = signal('Africa/Johannesburg');
+  readonly cancellationPolicy = signal('Ask the studio about changes or cancellation before booking.');
   readonly rescheduleBookingId = this.route.snapshot.queryParamMap.get('reschedule');
   readonly rescheduleConcurrencyToken = this.route.snapshot.queryParamMap.get('concurrency');
 
@@ -115,6 +122,17 @@ export class BookPage {
   readonly selectedSlot = signal<Slot | null>(null);
   readonly submitting = signal(false);
   readonly options = signal<BookingOption[]>([]);
+  readonly selectedAddOnIds = signal<string[]>([]);
+  readonly currentOption = computed(() => this.options().find((item) => item.offeringId === this.offeringId()) ?? null);
+  readonly estimatedTotal = computed(() => {
+    const option = this.currentOption();
+    return option
+      ? (option.basePrice ?? this.price ?? 0) +
+          (option.addOns ?? [])
+            .filter((item) => this.selectedAddOnIds().includes(item.id))
+            .reduce((sum, item) => sum + item.price, 0)
+      : this.price;
+  });
   readonly waitlistMessage = signal<string | null>(null);
   readonly notesForm = this.fb.nonNullable.group({ notes: ['', Validators.maxLength(500)] });
 
@@ -154,6 +172,7 @@ export class BookPage {
       .subscribe({
         next: (value) => {
           this.salonTimeZone.set(value.timeZone);
+          if (value.cancellationPolicy) this.cancellationPolicy.set(value.cancellationPolicy);
           this.options.set(value.professionals);
         },
         error: () => undefined,
@@ -167,7 +186,12 @@ export class BookPage {
     if (next < minimum || next > this.maximumMonth) return;
     this.monthCursor.set(next);
     this.selectedSlot.set(null);
+    this.selectedAddOnIds.set([]);
     this.loadAvailability();
+  }
+
+  toggleAddOn(id: string, selected: boolean): void {
+    this.selectedAddOnIds.update((items) => (selected ? [...items, id] : items.filter((item) => item !== id)));
   }
 
   chooseEarliest(): void {
@@ -194,6 +218,7 @@ export class BookPage {
       this.selectedDate.set(key);
     }
     this.selectedSlot.set(null);
+    this.selectedAddOnIds.set([]);
     this.loadAvailability();
   }
 
@@ -249,6 +274,7 @@ export class BookPage {
           startUtc: slot.startUtc,
           idempotencyKey: crypto.randomUUID(),
           notes: notes || null,
+          addOnIds: this.selectedAddOnIds(),
         };
     this.http.post(url, body).subscribe({
       next: () => {

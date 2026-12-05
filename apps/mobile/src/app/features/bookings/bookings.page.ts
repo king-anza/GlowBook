@@ -25,6 +25,12 @@ interface Booking {
   durationMinutes: number;
   timeZone: string;
   cancellationPolicy: string;
+  addOns?: string[];
+  addOnsTotal?: number;
+  estimatedTotal?: number;
+  depositAmount?: number;
+  estimatedExtras?: string;
+  timeline?: { type: string; label: string; occurredAtUtc: string; detail: string | null; isCurrent: boolean }[];
 }
 interface WaitlistEntry {
   id: string;
@@ -213,6 +219,22 @@ export class BookingsPage {
       ['Pending', 'Confirmed'].includes(booking.status) &&
       new Date(booking.startUtc).getTime() > Date.now() + 86_400_000
     );
+  }
+  exportCalendar(booking: Booking): void {
+    this.http
+      .get(`${environment.apiUrl}/api/v1/bookings/${booking.id}/calendar.ics`, { responseType: 'blob' })
+      .subscribe({
+        next: (blob) => {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `glow-${booking.id}.ics`;
+          link.click();
+          URL.revokeObjectURL(url);
+          this.message.set('Calendar event downloaded for Google, Apple or another calendar app.');
+        },
+        error: () => this.error.set('The calendar event could not be downloaded.'),
+      });
   }
   private loadReviews(): void {
     this.http.get<Review[]>(`${environment.apiUrl}/api/v1/reviews`).subscribe((items) => {

@@ -158,6 +158,26 @@
   margin: 0.15rem 0 0;
   font-weight: 800;
 }
+.booking-addons {
+  display: grid;
+  margin: 1rem 0;
+  padding: 0.8rem;
+  border: 1px solid var(--glow-line);
+}
+.booking-addons legend {
+  padding: 0 0.3rem;
+  font-weight: 800;
+}
+.booking-price-clarity {
+  padding: 0.8rem;
+  border-radius: var(--glow-radius-sm);
+  background: var(--glow-surface-soft);
+}
+.booking-price-clarity p {
+  margin: 0.35rem 0;
+  color: var(--glow-muted);
+  font-size: 0.82rem;
+}
 .selected-appointment {
   display: flex;
   flex-direction: column;

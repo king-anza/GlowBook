@@ -86,7 +86,24 @@
               type="number"
               label="Buffer (minutes)"
               labelPlacement="stacked"
-              formControlName="bufferMinutes" /></ion-item></ion-list
+              formControlName="bufferMinutes" /></ion-item
+          ><ion-item class="field"
+            ><ion-input
+              type="number"
+              label="Deposit amount (shown only; no payment collected)"
+              labelPlacement="stacked"
+              formControlName="depositAmount" /></ion-item
+          ><ion-item class="field"
+            ><ion-textarea
+              label="Estimated extras or variable-price note"
+              labelPlacement="stacked"
+              formControlName="estimatedExtras" /></ion-item
+          ><ion-item class="field"
+            ><ion-textarea
+              label="Optional add-ons (one per line: Name: price)"
+              labelPlacement="stacked"
+              autoGrow="true"
+              formControlName="addOnsText" /></ion-item></ion-list
         ><ion-button expand="block" type="submit">{{ editingOffering() ? 'Save pricing' : 'Add pricing' }}</ion-button>
         @if (editingOffering()) {
         <ion-button expand="block" fill="clear" type="button" (click)="cancelOfferingEdit()">Cancel edit</ion-button> }
@@ -128,6 +145,11 @@
           <strong>{{ offering.staffName }}</strong> · <span class="price">R{{ offering.price }}</span> · {{
           offering.durationMinutes }} min
         </p>
+        @if (offering.depositAmount) {
+        <p>Deposit terms: R{{ offering.depositAmount }} indicated; Glow does not collect it.</p>
+        } @if (offering.addOns.length) {
+        <p>Add-ons: @for (addOn of offering.addOns; track addOn.id) { {{ addOn.name }} (R{{ addOn.price }}) }</p>
+        }
         <div class="action-row">
           <ion-button size="small" fill="clear" (click)="editOffering(service, offering)">Edit pricing</ion-button>
           <ion-button size="small" fill="clear" (click)="toggleOffering(offering)"

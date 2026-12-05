@@ -188,12 +188,17 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
     const business = businesses.find((item) => item.id === offeringBusiness(offeringId)) ?? businesses[0];
     return response({
       timeZone: 'Africa/Johannesburg',
+      cancellationPolicy: 'Please cancel at least 24 hours before your appointment.',
       professionals: [
         {
           offeringId,
           staffId: `${business.id}-staff`,
           staffName: staffName(business),
           earliestStartUtc: slots()[0].startUtc,
+          basePrice: business.fromPrice,
+          depositAmount: 0,
+          estimatedExtras: 'Final price changes only if you agree to additional work with the studio.',
+          addOns: [{ id: `${offeringId}-addon`, name: 'Finishing treatment', price: 80 }],
         },
       ],
     });
@@ -240,6 +245,8 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
       applicationPush: true,
       accountPush: true,
       reminderPush: true,
+      reminderEmail: true,
+      reminderHoursBefore: 24,
       emailFallback: true,
       pushAvailable: false,
     });

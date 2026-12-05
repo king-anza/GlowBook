@@ -32,7 +32,9 @@ internal sealed class NotificationDispatcher(IServiceScopeFactory scopes, IEmail
                     var preference = await db.NotificationPreferences.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == item.RecipientUserId, ct);
                     var hasPush = push.IsConfigured && await db.PushDevices.AnyAsync(x => x.UserId == item.RecipientUserId && x.RevokedAtUtc == null, ct);
                     if (hasPush && item.PushProcessedAtUtc is null) { item.AttemptCount--; continue; }
-                    var shouldEmail = preference is null || preference.EmailFallback && (!hasPush || item.PushDeliveredAtUtc is null);
+                    var shouldEmail = item.EventType == "BookingReminder"
+                        ? preference?.ReminderEmail ?? true
+                        : preference is null || preference.EmailFallback && (!hasPush || item.PushDeliveredAtUtc is null);
                     if (!shouldEmail || !string.IsNullOrWhiteSpace(recipient) && await email.SendAsync(recipient, item.Title, $"{item.Message}\n\nOpen Glow by LunaMay to view the details.\n\nFind it. Book it. Glow.", ct))
                     {
                         item.Status = NotificationStatus.Sent;

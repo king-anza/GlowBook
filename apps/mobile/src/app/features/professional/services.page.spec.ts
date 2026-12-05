@@ -24,6 +24,9 @@ describe('ServicesPage', () => {
       price: 250,
       durationMinutes: 60,
       bufferMinutes: 15,
+      depositAmount: 50,
+      estimatedExtras: 'Long hair may cost more.',
+      addOnsText: 'Deep conditioning: 80',
     });
 
     page.addOffering();
@@ -34,6 +37,9 @@ describe('ServicesPage', () => {
       price: 250,
       durationMinutes: 60,
       bufferMinutes: 15,
+      depositAmount: 50,
+      estimatedExtras: 'Long hair may cost more.',
+      addOns: [{ name: 'Deep conditioning', price: 80 }],
     });
     offering.flush({});
     http.expectOne(`${environment.apiUrl}/api/v1/professional/services`).flush([]);
@@ -68,6 +74,9 @@ describe('ServicesPage', () => {
       price: 250,
       durationMinutes: 60,
       bufferMinutes: 15,
+      depositAmount: 50,
+      estimatedExtras: 'Long hair may cost more.',
+      addOns: [{ id: 'addon-1', name: 'Deep conditioning', price: 80 }],
       isActive: true,
       concurrencyToken: 'offering-token',
     };

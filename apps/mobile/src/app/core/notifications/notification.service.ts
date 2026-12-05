@@ -21,6 +21,8 @@ export interface NotificationPreferences {
   applicationPush: boolean;
   accountPush: boolean;
   reminderPush: boolean;
+  reminderEmail: boolean;
+  reminderHoursBefore: number;
   emailFallback: boolean;
   pushAvailable: boolean;
 }

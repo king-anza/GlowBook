@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text;
 using GlowBook.Application.Availability;
 using GlowBook.Application.Bookings;
 using GlowBook.Domain.Bookings;
@@ -19,7 +20,10 @@ internal sealed class BookingService(GlowBookDbContext db, IAvailabilityService 
         if (idempotencyKey.Length == 0) return null;
         if (!await db.Users.AnyAsync(x => x.Id == customerId && x.EmailConfirmed && x.AccountStatus == "Active", ct)) return null;
         var existing = await Query().SingleOrDefaultAsync(x => x.CustomerUserId == customerId && x.IdempotencyKey == idempotencyKey, ct); if (existing is not null) return Map(existing);
-        var offering = await db.ServiceOfferings.Include(x => x.Service).ThenInclude(x => x.Business).Include(x => x.StaffMember).Include(x => x.BusinessLocation).SingleOrDefaultAsync(x => x.Id == request.OfferingId && x.IsActive && x.Service.IsActive && x.StaffMember.IsActive && x.StaffMember.AcceptingBookings && x.BusinessLocation.IsActive && x.Service.Business.ApprovalStatus == BusinessApprovalStatus.Approved, ct); if (offering is null) return null;
+        var offering = await db.ServiceOfferings.Include(x => x.Service).ThenInclude(x => x.Business).Include(x => x.StaffMember).Include(x => x.BusinessLocation).Include(x => x.AddOns).SingleOrDefaultAsync(x => x.Id == request.OfferingId && x.IsActive && x.Service.IsActive && x.StaffMember.IsActive && x.StaffMember.AcceptingBookings && x.BusinessLocation.IsActive && x.Service.Business.ApprovalStatus == BusinessApprovalStatus.Approved, ct); if (offering is null) return null;
+        var requestedAddOnIds = (request.AddOnIds ?? []).Distinct().ToArray();
+        var selectedAddOns = offering.AddOns.Where(x => requestedAddOnIds.Contains(x.Id)).OrderBy(x => x.DisplayOrder).ToArray();
+        if (selectedAddOns.Length != requestedAddOnIds.Length) return null;
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({offering.StaffMemberId.ToString()}))", ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({$"{customerId}:{idempotencyKey}"}))", ct);
@@ -29,16 +33,25 @@ internal sealed class BookingService(GlowBookDbContext db, IAvailabilityService 
         if (await db.Bookings.AnyAsync(x => x.StaffMemberId == offering.StaffMemberId && Occupying.Contains(x.Status) && x.StartUtc < end && x.EndUtc > start, ct)) return null;
         var zone = TimeZoneInfo.FindSystemTimeZoneById(offering.BusinessLocation.TimeZone); var localDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(start, zone));
         var slots = await availability.SlotsAsync(offering.StaffMemberId, offering.Id, localDate, localDate, ct); if (!slots.Any(x => x.StartUtc == start)) return null;
-        var booking = new Booking { Id = Guid.NewGuid(), CustomerUserId = customerId, BusinessId = offering.Service.BusinessId, BusinessLocationId = offering.BusinessLocationId, StaffMemberId = offering.StaffMemberId, ServiceOfferingId = offering.Id, StartUtc = start, EndUtc = end, ServiceNameSnapshot = offering.Service.Name, PriceSnapshot = offering.Price, DurationMinutesSnapshot = offering.DurationMinutes, CustomerNotes = request.Notes?.Trim(), IdempotencyKey = idempotencyKey, CreatedAtUtc = DateTime.UtcNow };
+        var addOnTotal = selectedAddOns.Sum(x => x.Price);
+        var booking = new Booking { Id = Guid.NewGuid(), CustomerUserId = customerId, BusinessId = offering.Service.BusinessId, BusinessLocationId = offering.BusinessLocationId, StaffMemberId = offering.StaffMemberId, ServiceOfferingId = offering.Id, StartUtc = start, EndUtc = end, ServiceNameSnapshot = offering.Service.Name, PriceSnapshot = offering.Price, DurationMinutesSnapshot = offering.DurationMinutes, AddOnsSnapshot = selectedAddOns.Select(x => $"{x.Name} — R{x.Price:0.00}").ToArray(), AddOnsTotalSnapshot = addOnTotal, EstimatedTotalSnapshot = offering.Price + addOnTotal, DepositAmountSnapshot = offering.DepositAmount, EstimatedExtrasSnapshot = offering.EstimatedExtras, CustomerNotes = request.Notes?.Trim(), IdempotencyKey = idempotencyKey, CreatedAtUtc = DateTime.UtcNow };
         booking.StatusHistory.Add(new BookingStatusHistory { Id = Guid.NewGuid(), NewStatus = BookingStatus.Pending, ActorUserId = customerId, ChangedAtUtc = DateTime.UtcNow });
         db.Bookings.Add(booking);
         db.Notifications.AddRange(Notification(customerId, "BookingCreated", booking.Id), Notification(offering.Service.Business.OwnerUserId, "BookingCreated", booking.Id, true));
         db.AuditLogs.Add(Audit(customerId, "BookingCreated", booking.Id, null));
         await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return Map(await Query().SingleAsync(x => x.Id == booking.Id, ct));
     }
-    public async Task<IReadOnlyCollection<BookingDto>> CustomerBookingsAsync(Guid id, CancellationToken ct) => (await Query().Where(x => x.CustomerUserId == id).OrderByDescending(x => x.StartUtc).Take(500).ToArrayAsync(ct)).Select(Map).ToArray();
-    public async Task<IReadOnlyCollection<BookingDto>> ProfessionalBookingsAsync(Guid id, CancellationToken ct) => (await Query().Where(x => x.Business.OwnerUserId == id || x.StaffMember.LinkedUserId == id).OrderByDescending(x => x.StartUtc).Take(500).ToArrayAsync(ct)).Select(Map).ToArray();
-    public async Task<IReadOnlyCollection<BookingDto>> AdminBookingsAsync(CancellationToken ct) => (await Query().OrderByDescending(x => x.StartUtc).Take(500).ToArrayAsync(ct)).Select(Map).ToArray();
+    public async Task<IReadOnlyCollection<BookingDto>> CustomerBookingsAsync(Guid id, CancellationToken ct)
+    {
+        var bookings = await Query().Where(x => x.CustomerUserId == id).OrderByDescending(x => x.StartUtc).Take(500).ToArrayAsync(ct);
+        var ids = bookings.Select(x => x.Id).ToArray();
+        var reminderRows = await db.Notifications.AsNoTracking().Where(x => x.RecipientUserId == id && x.EventType == "BookingReminder" && ids.Contains(x.SubjectId))
+            .Select(x => new { x.SubjectId, x.CreatedAtUtc }).ToArrayAsync(ct);
+        var reminders = reminderRows.GroupBy(x => x.SubjectId).ToDictionary(x => x.Key, x => x.Select(n => n.CreatedAtUtc).ToArray());
+        return bookings.Select(x => Map(x, reminders.GetValueOrDefault(x.Id, []))).ToArray();
+    }
+    public async Task<IReadOnlyCollection<BookingDto>> ProfessionalBookingsAsync(Guid id, CancellationToken ct) => (await Query().Where(x => x.Business.OwnerUserId == id || x.StaffMember.LinkedUserId == id).OrderByDescending(x => x.StartUtc).Take(500).ToArrayAsync(ct)).Select(x => Map(x)).ToArray();
+    public async Task<IReadOnlyCollection<BookingDto>> AdminBookingsAsync(CancellationToken ct) => (await Query().OrderByDescending(x => x.StartUtc).Take(500).ToArrayAsync(ct)).Select(x => Map(x)).ToArray();
     public async Task<BookingTransitionResult> TransitionAsync(Guid actorId, bool professional, Guid id, BookingStatus target, BookingActionRequest request, CancellationToken ct)
     {
         var booking = await Query().SingleOrDefaultAsync(x => x.Id == id, ct);
@@ -121,6 +134,22 @@ internal sealed class BookingService(GlowBookDbContext db, IAvailabilityService 
         await db.SaveChangesAsync(ct); return true;
     }
 
+    public async Task<string?> CalendarAsync(Guid customerId, Guid id, CancellationToken ct)
+    {
+        var booking = await Query().SingleOrDefaultAsync(x => x.Id == id && x.CustomerUserId == customerId && x.Status != BookingStatus.Cancelled && x.Status != BookingStatus.Rejected, ct);
+        if (booking is null) return null;
+        static string Escape(string value) => value.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\r", string.Empty).Replace("\n", "\\n");
+        var builder = new StringBuilder();
+        builder.AppendLine("BEGIN:VCALENDAR").AppendLine("VERSION:2.0").AppendLine("PRODID:-//Glow by LunaMay//Appointments//EN")
+            .AppendLine("CALSCALE:GREGORIAN").AppendLine($"X-WR-TIMEZONE:{booking.BusinessLocation.TimeZone}").AppendLine("BEGIN:VEVENT")
+            .AppendLine($"UID:{booking.Id}@glowbylunamay.co.za").AppendLine($"DTSTAMP:{DateTime.UtcNow:yyyyMMdd'T'HHmmss'Z'}")
+            .AppendLine($"DTSTART:{booking.StartUtc:yyyyMMdd'T'HHmmss'Z'}").AppendLine($"DTEND:{booking.EndUtc:yyyyMMdd'T'HHmmss'Z'}")
+            .AppendLine($"SUMMARY:{Escape(booking.ServiceNameSnapshot + " at " + booking.Business.TradingName)}")
+            .AppendLine($"DESCRIPTION:{Escape("Booking status: " + booking.Status + ". No payment is recorded by this calendar event.")}")
+            .AppendLine("END:VEVENT").AppendLine("END:VCALENDAR");
+        return builder.ToString();
+    }
+
     private async Task NotifyNextWaitlistAsync(Booking booking, DateTime releasedStartUtc, CancellationToken ct)
     {
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({$"waitlist:{booking.ServiceOfferingId}"}))", ct);
@@ -140,9 +169,15 @@ internal sealed class BookingService(GlowBookDbContext db, IAvailabilityService 
             ActionUrl = $"/book/{booking.StaffMemberId}/{booking.ServiceOfferingId}?waitlist={next.Id}", SubjectType = "BookingWaitlist", SubjectId = next.Id, CreatedAtUtc = DateTime.UtcNow });
     }
     private static bool AllowedProfessional(BookingStatus current, BookingStatus target) => (current, target) switch { (BookingStatus.Pending, BookingStatus.Confirmed or BookingStatus.Rejected or BookingStatus.Cancelled) => true, (BookingStatus.Confirmed, BookingStatus.Completed or BookingStatus.NoShow or BookingStatus.Cancelled) => true, _ => false };
-    private IQueryable<Booking> Query() => db.Bookings.Include(x => x.Business).Include(x => x.BusinessLocation).Include(x => x.StaffMember).Include(x => x.StatusHistory);
+    private IQueryable<Booking> Query() => db.Bookings.Include(x => x.Business).Include(x => x.BusinessLocation).Include(x => x.StaffMember).Include(x => x.StatusHistory).Include(x => x.RescheduleHistory);
     private IQueryable<BookingWaitlistEntry> WaitlistQuery() => db.BookingWaitlistEntries.Include(x => x.ServiceOffering).ThenInclude(x => x.Service).ThenInclude(x => x.Business).Include(x => x.ServiceOffering).ThenInclude(x => x.StaffMember);
-    private static BookingDto Map(Booking x) => new(x.Id, x.CustomerUserId, x.BusinessId, x.StaffMemberId, x.ServiceOfferingId, x.StaffMember.DisplayName, x.Business.TradingName, x.ServiceNameSnapshot, x.PriceSnapshot, x.DurationMinutesSnapshot, x.StartUtc, x.EndUtc, x.Status, x.ConcurrencyToken, x.BusinessLocation.TimeZone, x.Business.CancellationPolicy);
+    private static BookingDto Map(Booking x, IReadOnlyCollection<DateTime>? reminderTimes = null)
+    {
+        var statusItems = x.StatusHistory.OrderBy(h => h.ChangedAtUtc).Select(h => new BookingTimelineItemDto("Status", h.NewStatus == BookingStatus.Pending && h.PreviousStatus is null ? "Requested" : h.NewStatus.ToString(), h.ChangedAtUtc, h.Reason, h.NewStatus == x.Status)).ToList();
+        statusItems.AddRange(x.RescheduleHistory.Select(h => new BookingTimelineItemDto("Rescheduled", "New time requested", h.ChangedAtUtc, $"Moved from {h.PreviousStartUtc:O}", false)));
+        statusItems.AddRange((reminderTimes ?? []).Select(time => new BookingTimelineItemDto("Reminder", "Reminder sent", time, null, false)));
+        return new(x.Id, x.CustomerUserId, x.BusinessId, x.StaffMemberId, x.ServiceOfferingId, x.StaffMember.DisplayName, x.Business.TradingName, x.ServiceNameSnapshot, x.PriceSnapshot, x.DurationMinutesSnapshot, x.StartUtc, x.EndUtc, x.Status, x.ConcurrencyToken, x.BusinessLocation.TimeZone, x.Business.CancellationPolicy, x.AddOnsSnapshot, x.AddOnsTotalSnapshot, x.EstimatedTotalSnapshot, x.DepositAmountSnapshot, x.EstimatedExtrasSnapshot, statusItems.OrderBy(h => h.OccurredAtUtc).ToArray());
+    }
     private static WaitlistDto MapWaitlist(BookingWaitlistEntry x) => new(x.Id, x.ServiceOfferingId, x.ServiceOffering.Service.Business.TradingName, x.ServiceOffering.Service.Name, x.ServiceOffering.StaffMember.DisplayName, x.FromDate, x.ToDate, x.ExpiresAtUtc, x.Status, x.OfferedStartUtc, x.CreatedAtUtc);
     private static Notification Notification(Guid recipientId, string eventType, Guid bookingId, bool professionalRecipient = false)
     {

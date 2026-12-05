@@ -138,12 +138,36 @@
           </div>
           }@if(price){
           <div>
-            <dt>Price</dt>
-            <dd>R{{ price }}</dd>
+            <dt>Base price</dt>
+            <dd>R{{ currentOption()?.basePrice ?? price }}</dd>
           </div>
           }
         </dl>
-        @if (selectedSlot(); as slot) {
+        @if (currentOption(); as quote) { @if (quote.addOns?.length) {
+        <fieldset class="booking-addons">
+          <legend>Optional add-ons</legend>
+          @for (addOn of quote.addOns || []; track addOn.id) {
+          <ion-checkbox
+            [checked]="selectedAddOnIds().includes(addOn.id)"
+            (ionChange)="toggleAddOn(addOn.id, $event.detail.checked)"
+          >
+            {{ addOn.name }} · R{{ addOn.price }}
+          </ion-checkbox>
+          }
+        </fieldset>
+        }
+        <div class="booking-price-clarity">
+          <p><strong>Estimated total: R{{ estimatedTotal() }}</strong></p>
+          @if (quote.estimatedExtras) {
+          <p>Possible extras: {{ quote.estimatedExtras }}</p>
+          }
+          <p>
+            Deposit terms: {{ quote.depositAmount ? 'R' + quote.depositAmount + ' indicated by the studio' : 'No deposit
+            indicated' }}. Glow does not collect payment.
+          </p>
+          <p>Cancellation terms: {{ cancellationPolicy() || 'Not provided.' }}</p>
+        </div>
+        } @if (selectedSlot(); as slot) {
         <div class="selected-appointment">
           <p class="eyebrow">SELECTED TIME</p>
           <strong>{{ slot.startUtc | date: 'EEEE, d MMMM y' : salonTimeZone() }}</strong

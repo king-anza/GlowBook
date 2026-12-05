@@ -20,6 +20,7 @@ Glow by LunaMay is a modular-monolith mobile platform for discovering and bookin
 - `docs/discovery-experience.md` — optional location, private saved/recent salons and transparent collections
 - `docs/rich-professional-profiles.md` — staff portfolios, availability, trust labels and privacy-safe sharing
 - `docs/booking-confidence.md` — month availability, time zones, rescheduling, rebooking and fair waitlists
+- `docs/booking-clarity.md` — booking timelines, configurable reminders, calendar export and pre-confirmation pricing
 
 ## Prerequisites
 
@@ -29,7 +30,7 @@ Glow by LunaMay is a modular-monolith mobile platform for discovering and bookin
 - Playwright Chromium for mobile E2E (`npx playwright install chromium`)
 
 Java/Android SDK and Xcode are required only for their respective native builds.
-You can also download a CI-built Android test APK without installing Android Studio; see [the Android guide](docs/android.md).
+You can also run the manual Android debug workflow and download its test APK without installing Android Studio; see [the Android guide](docs/android.md).
 
 ## Backend
 
@@ -67,7 +68,7 @@ Tokens currently remain in process memory and are never written to web storage. 
 
 ## Android testing
 
-Every successful pull-request CI run publishes a `glowbook-android-debug` artifact containing an installable test APK. Follow [the Android testing and release guide](docs/android.md) to install it on a phone or build it locally. This debug APK is not a Play Store release, and live account and booking features still require a reachable hosted API.
+Run the manual **Android debug APK** workflow when an installable `glowbook-android-debug` artifact is needed. Follow [the Android testing and release guide](docs/android.md) to install it on a phone or build it locally. This debug APK is not a Play Store release, and live account and booking features still require a reachable hosted API.
 
 ## Delivery rules
 

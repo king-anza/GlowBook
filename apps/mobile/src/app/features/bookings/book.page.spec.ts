@@ -50,8 +50,18 @@ describe('BookPage', () => {
       .expectOne((request) => request.url.endsWith('/api/v1/offerings/offering-1/booking-options'))
       .flush({
         timeZone: 'Africa/Johannesburg',
+        cancellationPolicy: 'Cancel at least 24 hours before.',
         professionals: [
-          { offeringId: 'offering-1', staffId: 'staff-1', staffName: 'Customer Test', earliestStartUtc: slot.startUtc },
+          {
+            offeringId: 'offering-1',
+            staffId: 'staff-1',
+            staffName: 'Customer Test',
+            earliestStartUtc: slot.startUtc,
+            basePrice: 350,
+            depositAmount: 50,
+            estimatedExtras: 'Long hair may cost more.',
+            addOns: [{ id: 'addon-1', name: 'Deep conditioning', price: 80 }],
+          },
         ],
       });
     http.expectOne((request) => request.url.endsWith('/api/v1/staff/staff-1/availability')).flush([slot]);
@@ -63,6 +73,7 @@ describe('BookPage', () => {
 
     const booking = http.expectOne(`${environment.apiUrl}/api/v1/bookings`);
     expect(booking.request.body.offeringId).toBe('offering-1');
+    expect(booking.request.body.addOnIds).toEqual([]);
     expect(booking.request.body.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i);
     booking.flush({});
     expect(router.navigateByUrl).toHaveBeenCalledWith('/bookings');

@@ -12,5 +12,6 @@
 - `AddBusinessLocationCoordinates`: optional latitude/longitude fields for primary salon locations, with database range constraints. Existing address-only salons remain valid and continue to appear in manual city/suburb searches; they are excluded only when a customer explicitly enables distance-based discovery.
 - `AddDemoBusinessFlag`: classifies seeded or administrator-selected salons as demo data independently of their active/suspended marketplace status.
 - `AddProfessionalWorkspaceCapacity`: adds an optional, owner-managed chair or workspace label to staff. Existing staff remain valid with no assignment; the calendar treats an unassigned staff member as an independent capacity lane until the owner assigns a shared workspace label.
+- `AddBookingTimelineRemindersAndPricing`: adds configurable email reminder timing, service add-ons and deposit/estimated-extra terms, plus immutable booking price snapshots. Existing preferences default to email reminders 24 hours before appointments, and existing bookings backfill their estimated total from the original base-price snapshot.
 
 These migrations are generated and model-drift checks pass, but they have not been applied to a user or production database. Before applying, generate and inspect an idempotent SQL script, verify a backup, use least-privilege deployment credentials and follow `operations-runbook.md`.

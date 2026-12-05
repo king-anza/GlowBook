@@ -1,7 +1,18 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { IonButton, IonCheckbox, IonContent, IonHeader, IonItem, IonList, IonTitle, IonToolbar } from '@ionic/angular';
+import {
+  IonButton,
+  IonCheckbox,
+  IonContent,
+  IonHeader,
+  IonItem,
+  IonList,
+  IonSelect,
+  IonSelectOption,
+  IonTitle,
+  IonToolbar,
+} from '@ionic/angular';
 
 import { NotificationService } from '../../core/notifications/notification.service';
 import { FeedbackBannerComponent } from '../../core/ui/feedback-banner.component';
@@ -20,6 +31,8 @@ import { FormBehaviorDirective } from '../../core/ui/form-behavior.directive';
     IonHeader,
     IonItem,
     IonList,
+    IonSelect,
+    IonSelectOption,
     IonTitle,
     IonToolbar,
     FeedbackBannerComponent,
@@ -35,6 +48,8 @@ export class NotificationsPage {
     applicationPush: true,
     accountPush: true,
     reminderPush: true,
+    reminderEmail: true,
+    reminderHoursBefore: 24,
     emailFallback: true,
   });
 

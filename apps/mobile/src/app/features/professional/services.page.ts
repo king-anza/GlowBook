@@ -40,6 +40,9 @@ interface Offering {
   bufferMinutes: number;
   isActive: boolean;
   concurrencyToken: string;
+  depositAmount: number;
+  estimatedExtras: string;
+  addOns: { id: string; name: string; price: number }[];
 }
 interface ServiceItem {
   id: string;
@@ -102,6 +105,9 @@ export class ServicesPage {
     price: [0, [Validators.required, Validators.min(0)]],
     durationMinutes: [30, [Validators.required, Validators.min(5)]],
     bufferMinutes: [0, Validators.min(0)],
+    depositAmount: [0, Validators.min(0)],
+    estimatedExtras: ['', Validators.maxLength(500)],
+    addOnsText: ['', Validators.maxLength(1200)],
   });
 
   constructor() {
@@ -158,7 +164,15 @@ export class ServicesPage {
   addOffering(): void {
     if (this.offeringForm.invalid) return this.offeringForm.markAllAsTouched();
     const value = this.offeringForm.getRawValue();
-    const { serviceId, ...body } = value;
+    const { serviceId, addOnsText, ...offeringFields } = value;
+    const addOns = addOnsText
+      .split('\n')
+      .map((line) => {
+        const [name, price] = line.split(':');
+        return { name: name?.trim(), price: Number(price?.trim()) };
+      })
+      .filter((item) => item.name && Number.isFinite(item.price));
+    const body = { ...offeringFields, addOns };
     const editing = this.editingOffering();
     const request = editing
       ? this.http.patch(
@@ -172,7 +186,16 @@ export class ServicesPage {
     request.subscribe({
       next: () => {
         this.editingOffering.set(null);
-        this.offeringForm.reset({ price: 0, durationMinutes: 30, bufferMinutes: 0, serviceId: '', staffMemberId: '' });
+        this.offeringForm.reset({
+          price: 0,
+          durationMinutes: 30,
+          bufferMinutes: 0,
+          depositAmount: 0,
+          estimatedExtras: '',
+          addOnsText: '',
+          serviceId: '',
+          staffMemberId: '',
+        });
         this.message.set(editing ? 'Pricing updated.' : 'Price and duration added.');
         this.loadServices();
       },
@@ -207,11 +230,23 @@ export class ServicesPage {
       price: offering.price,
       durationMinutes: offering.durationMinutes,
       bufferMinutes: offering.bufferMinutes,
+      depositAmount: offering.depositAmount,
+      estimatedExtras: offering.estimatedExtras,
+      addOnsText: offering.addOns.map((item) => `${item.name}: ${item.price}`).join('\n'),
     });
   }
   cancelOfferingEdit(): void {
     this.editingOffering.set(null);
-    this.offeringForm.reset({ price: 0, durationMinutes: 30, bufferMinutes: 0, serviceId: '', staffMemberId: '' });
+    this.offeringForm.reset({
+      price: 0,
+      durationMinutes: 30,
+      bufferMinutes: 0,
+      depositAmount: 0,
+      estimatedExtras: '',
+      addOnsText: '',
+      serviceId: '',
+      staffMemberId: '',
+    });
   }
   private load(): void {
     this.http

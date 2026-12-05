@@ -67,7 +67,13 @@ public sealed class MvpJourneyTests
         var portfolioImage = await PostAsync<PortfolioImageDto>(client, "/api/v1/professional/portfolio-images", new { imageUrl = "https://example.test/portfolio.jpg", altText = "Finished silk press hairstyle", displayOrder = 0, consentConfirmed = true, staffMemberId = staffId, tags = new[] { "Silk press", "Natural hair" } });
         var categoryId = Guid.Parse("44444444-4444-4444-4444-000000000001");
         var service = await PostAsync<ServiceDto>(client, "/api/v1/professional/services", new { categoryId, name = "Silk press", description = "Wash and style", concurrencyToken = (Guid?)null });
-        var offering = await PostAsync<OfferingDto>(client, $"/api/v1/professional/services/{service.Id}/offerings", new { staffMemberId = staffId, price = 250m, durationMinutes = 30, bufferMinutes = 0, concurrencyToken = (Guid?)null });
+        var offering = await PostAsync<OfferingDto>(client, $"/api/v1/professional/services/{service.Id}/offerings", new
+        {
+            staffMemberId = staffId, price = 250m, durationMinutes = 30, bufferMinutes = 0, depositAmount = 50m,
+            estimatedExtras = "Extra length may affect the final price.",
+            addOns = new[] { new { name = "Finishing treatment", price = 80m } }, concurrencyToken = (Guid?)null
+        });
+        var addOn = Assert.Single(offering.AddOns);
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/professional/services/{service.Id}/activate", new { }));
 
         var localDate = NextWeekday(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)), DayOfWeek.Monday);
@@ -206,8 +212,11 @@ public sealed class MvpJourneyTests
         Authorize(client, intruderToken);
         var applicantNotifications = await client.GetFromJsonAsync<NotificationPage>("/api/v1/notifications");
         Assert.Contains(applicantNotifications!.Items, x => x.EventType == "ApplicationAccepted" && x.ActionUrl == $"/spaces?opportunity={opportunity.Id}");
-        var preferences = await client.PutAsJsonAsync("/api/v1/notifications/preferences", new { bookingPush = false, applicationPush = true, accountPush = false, reminderPush = true, emailFallback = true });
+        var preferences = await client.PutAsJsonAsync("/api/v1/notifications/preferences", new { bookingPush = false, applicationPush = true, accountPush = false, reminderPush = true, reminderEmail = false, reminderHoursBefore = 48, emailFallback = true });
         await SuccessAsync(Task.FromResult(preferences));
+        var savedPreferences = await preferences.Content.ReadFromJsonAsync<NotificationPreferenceDto>();
+        Assert.False(savedPreferences!.ReminderEmail);
+        Assert.Equal(48, savedPreferences.ReminderHoursBefore);
         var registeredDevice = await PostAsync<PushDeviceDto>(client, "/api/v1/notifications/devices", new { token = "integration-device-token", platform = "android" });
         Assert.Equal("android", registeredDevice.Platform);
         await SuccessAsync(Task.FromResult(await client.DeleteAsync($"/api/v1/notifications/devices/{registeredDevice.Id}")));
@@ -229,8 +238,13 @@ public sealed class MvpJourneyTests
         Assert.NotNull(slots); Assert.True(slots.Count >= 2);
         var bookingOptions = await client.GetFromJsonAsync<BookingOptionsDto>($"/api/v1/offerings/{offering.Id}/booking-options?from={localDate:yyyy-MM-dd}");
         Assert.Equal("Africa/Johannesburg", bookingOptions!.TimeZone);
-        Assert.Equal(staffId, Assert.Single(bookingOptions.Professionals).StaffId);
-        Assert.NotNull(Assert.Single(bookingOptions.Professionals).EarliestStartUtc);
+        Assert.Equal("Cancel anytime", bookingOptions.CancellationPolicy);
+        var bookingOption = Assert.Single(bookingOptions.Professionals);
+        Assert.Equal(staffId, bookingOption.StaffId);
+        Assert.NotNull(bookingOption.EarliestStartUtc);
+        Assert.Equal(250m, bookingOption.BasePrice);
+        Assert.Equal(50m, bookingOption.DepositAmount);
+        Assert.Equal(addOn.Id, Assert.Single(bookingOption.AddOns).Id);
 
         Authorize(client, customerToken);
         await SuccessAsync(client.PutAsJsonAsync($"/api/v1/discovery/saved/{business.Id}", new { }));
@@ -243,7 +257,17 @@ public sealed class MvpJourneyTests
         await SuccessAsync(client.PutAsJsonAsync("/api/v1/commercial/concept-interests/Loyalty", new { }));
         var conceptInterests = await client.GetFromJsonAsync<List<GlowBook.Domain.Commercial.CommercialConcept>>("/api/v1/commercial/concept-interests");
         Assert.Equal(GlowBook.Domain.Commercial.CommercialConcept.Loyalty, Assert.Single(conceptInterests!));
-        var first = await PostAsync<BookingDto>(client, "/api/v1/bookings", new { offeringId = offering.Id, startUtc = slots[0].StartUtc, idempotencyKey = "journey-complete", notes = "Please avoid scented products." });
+        var first = await PostAsync<BookingDto>(client, "/api/v1/bookings", new { offeringId = offering.Id, startUtc = slots[0].StartUtc, idempotencyKey = "journey-complete", notes = "Please avoid scented products.", addOnIds = new[] { addOn.Id } });
+        Assert.Equal(330m, first.EstimatedTotal);
+        Assert.Equal(80m, first.AddOnsTotal);
+        Assert.Single(first.AddOns);
+        Assert.Contains(first.Timeline, item => item.Label == "Requested" && item.IsCurrent);
+        var calendarResponse = await client.GetAsync($"/api/v1/bookings/{first.Id}/calendar.ics");
+        await SuccessAsync(Task.FromResult(calendarResponse));
+        var calendarBody = await calendarResponse.Content.ReadAsStringAsync();
+        Assert.Contains("BEGIN:VCALENDAR", calendarBody);
+        Assert.Contains($"UID:{first.Id}@glowbylunamay.co.za", calendarBody);
+        Assert.Contains("X-WR-TIMEZONE:Africa/Johannesburg", calendarBody);
         Authorize(client, professionalToken);
         var conflictingBlock = await client.PostAsJsonAsync($"/api/v1/professional/staff/{staffId}/blocked-times", new { startUtc = first.StartUtc, endUtc = first.EndUtc, reason = "Training" });
         Assert.Equal(System.Net.HttpStatusCode.Conflict, conflictingBlock.StatusCode);
@@ -294,6 +318,7 @@ public sealed class MvpJourneyTests
         Assert.Equal(GlowBook.Domain.Bookings.WaitlistStatus.Notified, Assert.Single(waitlistAfterOpening!).Status);
         var openingNotifications = await client.GetFromJsonAsync<NotificationPage>("/api/v1/notifications");
         Assert.Contains(openingNotifications!.Items, x => x.EventType == "WaitlistOpening" && x.ActionUrl.Contains(waitlist.Id.ToString()));
+        Authorize(client, customerToken);
         var customerBookings = await client.GetFromJsonAsync<List<BookingDto>>("/api/v1/bookings");
         Assert.Contains(customerBookings!, x => x.Id == second.Id && x.Status == BookingStatus.Cancelled);
 

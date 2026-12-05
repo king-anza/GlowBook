@@ -792,6 +792,45 @@ ion-card-title {
   margin: 4px 0;
   color: var(--glow-muted);
 }
+.booking-price-summary {
+  margin: 0.8rem 0;
+  padding: 0.7rem;
+  border-radius: var(--glow-radius-sm);
+  background: var(--glow-surface-soft);
+}
+.booking-timeline {
+  display: grid;
+  gap: 0;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+.booking-timeline li {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 0.55rem;
+  min-height: 46px;
+}
+.booking-timeline li > span {
+  width: 11px;
+  height: 11px;
+  margin-top: 0.25rem;
+  border: 2px solid var(--glow-muted);
+  border-radius: 50%;
+}
+.booking-timeline li.is-current > span {
+  border-color: var(--glow-plum);
+  background: var(--glow-plum);
+}
+.booking-timeline li div {
+  display: flex;
+  flex-direction: column;
+}
+.booking-timeline time,
+.booking-timeline small {
+  color: var(--glow-muted);
+  font-size: 0.75rem;
+}
 .notice,
 .empty-state {
   padding: 22px;

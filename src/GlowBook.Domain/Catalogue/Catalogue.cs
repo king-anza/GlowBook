@@ -37,6 +37,8 @@ public sealed class ServiceOffering
     public decimal Price { get; set; }
     public int DurationMinutes { get; set; }
     public int BufferMinutes { get; set; }
+    public decimal DepositAmount { get; set; }
+    public string EstimatedExtras { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
@@ -44,4 +46,15 @@ public sealed class ServiceOffering
     public Service Service { get; set; } = null!;
     public StaffMember StaffMember { get; set; } = null!;
     public BusinessLocation BusinessLocation { get; set; } = null!;
+    public ICollection<ServiceAddOn> AddOns { get; set; } = [];
+}
+
+public sealed class ServiceAddOn
+{
+    public Guid Id { get; set; }
+    public Guid ServiceOfferingId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public int DisplayOrder { get; set; }
+    public ServiceOffering ServiceOffering { get; set; } = null!;
 }

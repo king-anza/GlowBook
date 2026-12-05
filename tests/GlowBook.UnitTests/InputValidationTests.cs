@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using GlowBook.Application.Accounts;
 using GlowBook.Application.Bookings;
 using GlowBook.Application.Identity;
+using GlowBook.Application.Operations;
 
 namespace GlowBook.UnitTests;
 
@@ -37,6 +38,14 @@ public sealed class InputValidationTests
 
         Assert.Contains(errors, error => error.MemberNames.Contains(nameof(UpdateAccountRequest.Email)));
         Assert.Contains(errors, error => error.MemberNames.Contains(nameof(UpdateAccountRequest.DisplayName)));
+    }
+
+    [Fact]
+    public void Notification_preferences_reject_unsupported_reminder_intervals()
+    {
+        var errors = Validate(new UpdateNotificationPreferenceRequest(true, true, true, true, true, 12, true));
+
+        Assert.Contains(errors, error => error.MemberNames.Contains(nameof(UpdateNotificationPreferenceRequest.ReminderHoursBefore)));
     }
 
     private static IReadOnlyCollection<ValidationResult> Validate(object value)

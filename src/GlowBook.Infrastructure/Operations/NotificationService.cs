@@ -42,7 +42,7 @@ internal sealed class NotificationService(GlowBookDbContext db, IDataProtectionP
         var item = await db.NotificationPreferences.SingleOrDefaultAsync(x => x.UserId == userId, ct) ?? new NotificationPreference { UserId = userId };
         if (db.Entry(item).State == EntityState.Detached) db.NotificationPreferences.Add(item);
         item.BookingPush = r.BookingPush; item.ApplicationPush = r.ApplicationPush; item.AccountPush = r.AccountPush;
-        item.ReminderPush = r.ReminderPush; item.EmailFallback = r.EmailFallback; item.UpdatedAtUtc = DateTime.UtcNow;
+        item.ReminderPush = r.ReminderPush; item.ReminderEmail = r.ReminderEmail; item.ReminderHoursBefore = r.ReminderHoursBefore; item.EmailFallback = r.EmailFallback; item.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         return Map(item, await db.PushDevices.AnyAsync(x => x.UserId == userId && x.RevokedAtUtc == null, ct));
     }
@@ -64,5 +64,5 @@ internal sealed class NotificationService(GlowBookDbContext db, IDataProtectionP
 
     private static NotificationPreferenceDto Map(NotificationPreference? x, bool available) => new(
         x?.BookingPush ?? true, x?.ApplicationPush ?? true, x?.AccountPush ?? true, x?.ReminderPush ?? true,
-        x?.EmailFallback ?? true, available);
+        x?.ReminderEmail ?? true, x?.ReminderHoursBefore ?? 24, x?.EmailFallback ?? true, available);
 }

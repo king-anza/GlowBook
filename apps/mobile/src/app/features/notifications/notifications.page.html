@@ -61,6 +61,16 @@
             <ion-item><ion-checkbox formControlName="accountPush">Account and approval updates</ion-checkbox></ion-item>
             <ion-item><ion-checkbox formControlName="reminderPush">Appointment reminders</ion-checkbox></ion-item>
             <ion-item
+              ><ion-checkbox formControlName="reminderEmail">Email appointment reminders</ion-checkbox></ion-item
+            >
+            <ion-item>
+              <ion-select label="Remind me" labelPlacement="stacked" formControlName="reminderHoursBefore">
+                <ion-select-option [value]="2">2 hours before</ion-select-option>
+                <ion-select-option [value]="24">24 hours before</ion-select-option>
+                <ion-select-option [value]="48">48 hours before</ion-select-option>
+              </ion-select>
+            </ion-item>
+            <ion-item
               ><ion-checkbox formControlName="emailFallback">Use email when push is unavailable</ion-checkbox></ion-item
             > </ion-list
           ><ion-button type="submit" fill="outline" expand="block">Save preferences</ion-button>

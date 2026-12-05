@@ -115,9 +115,9 @@ This is the working checklist for improving the complete customer, professional 
 - [x] **UX-401: Extended calendar and earliest-available actions** — Month navigation, “earliest available,” another-professional suggestions and clear salon-time-zone handling for travellers.
 - [x] **UX-402: Rescheduling and rebooking** — Concurrency-safe reschedule flow, policy checks, audit history and one-tap rebooking of a completed service.
 - [x] **UX-403: Waitlists and cancellation openings** — Opt-in waitlist, matching rules, expiry and fair notification of newly available appointments.
-- [ ] **UX-404: Booking progress timeline** — Requested, confirmed/rejected, reminder, completed/no-show/cancelled states with timestamps and next actions.
-- [ ] **UX-405: Reminders and calendar export** — Configurable email/push reminders and Google/Apple-compatible calendar events with correct time-zone data.
-- [ ] **UX-406: Complete pre-confirmation price clarity** — Base price, add-ons, estimated extras, deposit/cancellation terms and estimated total before submission; no payment collection yet.
+- [x] **UX-404: Booking progress timeline** — Requested, confirmed/rejected, reminder, completed/no-show/cancelled states with timestamps and next actions.
+- [x] **UX-405: Reminders and calendar export** — Configurable email/push reminders and Google/Apple-compatible calendar events with correct time-zone data.
+- [x] **UX-406: Complete pre-confirmation price clarity** — Base price, add-ons, estimated extras, deposit/cancellation terms and estimated total before submission; no payment collection yet.
 
 ### Phase UX-E — Registration and professional workspace
 

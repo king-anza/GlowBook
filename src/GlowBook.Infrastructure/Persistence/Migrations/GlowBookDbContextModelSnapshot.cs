@@ -126,6 +126,14 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.PrimitiveCollection<string[]>("AddOnsSnapshot")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<decimal>("AddOnsTotalSnapshot")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
                     b.Property<Guid>("BusinessId")
                         .HasColumnType("uuid");
 
@@ -152,11 +160,24 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CustomerUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("DepositAmountSnapshot")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
                     b.Property<int>("DurationMinutesSnapshot")
                         .HasColumnType("integer");
 
                     b.Property<DateTime>("EndUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EstimatedExtrasSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<decimal>("EstimatedTotalSnapshot")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
 
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
@@ -367,6 +388,35 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.ToTable("Services");
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Catalogue.ServiceAddOn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid>("ServiceOfferingId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServiceOfferingId", "DisplayOrder")
+                        .IsUnique();
+
+                    b.ToTable("ServiceAddOns");
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Catalogue.ServiceCategory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -512,8 +562,17 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal>("DepositAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
                     b.Property<int>("DurationMinutes")
                         .HasColumnType("integer");
+
+                    b.Property<string>("EstimatedExtras")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
@@ -914,6 +973,12 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.Property<bool>("EmailFallback")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("ReminderEmail")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("ReminderHoursBefore")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("ReminderPush")
                         .HasColumnType("boolean");
 
@@ -922,7 +987,10 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
 
                     b.HasKey("UserId");
 
-                    b.ToTable("NotificationPreferences");
+                    b.ToTable("NotificationPreferences", t =>
+                        {
+                            t.HasCheckConstraint("CK_NotificationPreference_ReminderHours", "\"ReminderHoursBefore\" IN (2, 24, 48)");
+                        });
                 });
 
             modelBuilder.Entity("GlowBook.Domain.Operations.PushDevice", b =>
@@ -2065,6 +2133,17 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Catalogue.ServiceAddOn", b =>
+                {
+                    b.HasOne("GlowBook.Domain.Catalogue.ServiceOffering", "ServiceOffering")
+                        .WithMany("AddOns")
+                        .HasForeignKey("ServiceOfferingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ServiceOffering");
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Catalogue.ServiceOffering", b =>
                 {
                     b.HasOne("GlowBook.Domain.Professionals.BusinessLocation", "BusinessLocation")
@@ -2461,6 +2540,11 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("GlowBook.Domain.Catalogue.Service", b =>
                 {
                     b.Navigation("Offerings");
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Catalogue.ServiceOffering", b =>
+                {
+                    b.Navigation("AddOns");
                 });
 
             modelBuilder.Entity("GlowBook.Domain.Discovery.CuratedDiscoveryCollection", b =>

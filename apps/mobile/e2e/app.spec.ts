@@ -824,7 +824,19 @@ test('signs in, discovers a service, and books a slot', async ({ page }) => {
     route.fulfill({
       json: {
         timeZone: 'Africa/Johannesburg',
-        professionals: [{ offeringId, staffId, staffName: 'Lerato', earliestStartUtc: startUtc }],
+        cancellationPolicy: 'Cancel at least 24 hours before the appointment.',
+        professionals: [
+          {
+            offeringId,
+            staffId,
+            staffName: 'Lerato',
+            earliestStartUtc: startUtc,
+            basePrice: 250,
+            depositAmount: 50,
+            estimatedExtras: 'Extra length may affect the final price.',
+            addOns: [{ id: 'addon-1', name: 'Finishing treatment', price: 80 }],
+          },
+        ],
       },
     }),
   );
@@ -865,6 +877,8 @@ test('signs in, discovers a service, and books a slot', async ({ page }) => {
     .first()
     .click();
   await expect(page.getByText('SELECTED TIME')).toBeVisible();
+  await expect(page.getByText('Estimated total: R250')).toBeVisible();
+  await expect(page.getByText(/Glow does not collect payment/)).toBeVisible();
   await page.getByRole('button', { name: 'Request appointment' }).click();
   const bookingsPage = page.locator('app-bookings');
   await expect(bookingsPage.getByText('Silk press')).toBeVisible();

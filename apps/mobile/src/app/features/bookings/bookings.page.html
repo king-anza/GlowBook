@@ -60,7 +60,34 @@
           <strong>{{ booking.startUtc | date: 'EEEE, d MMMM' : booking.timeZone }}</strong> at {{ booking.startUtc |
           date: 'shortTime' : booking.timeZone }}
         </p>
-        @if (booking.status === 'Pending' || booking.status === 'Confirmed') {
+        <div class="booking-price-summary">
+          <p>
+            Base R{{ booking.price }}@if (booking.addOnsTotal) { + add-ons R{{ booking.addOnsTotal }}} ·
+            <strong>Estimated total R{{ booking.estimatedTotal ?? booking.price }}</strong>
+          </p>
+          @if (booking.addOns?.length) {
+          <p>{{ booking.addOns.join(' · ') }}</p>
+          } @if (booking.depositAmount) {
+          <p>Deposit indicated: R{{ booking.depositAmount }}. No payment was collected by Glow.</p>
+          } @if (booking.estimatedExtras) {
+          <p>Possible extras: {{ booking.estimatedExtras }}</p>
+          }
+        </div>
+        <ol class="booking-timeline" aria-label="Booking progress">
+          @for (event of booking.timeline || []; track event.type + event.occurredAtUtc) {
+          <li [class.is-current]="event.isCurrent">
+            <span aria-hidden="true"></span>
+            <div>
+              <strong>{{ event.label }}</strong
+              ><time>{{ event.occurredAtUtc | date: 'medium' : booking.timeZone }}</time>@if (event.detail) {
+              <small>{{ event.detail }}</small> }
+            </div>
+          </li>
+          }
+        </ol>
+        @if (booking.status !== 'Cancelled' && booking.status !== 'Rejected') {
+        <ion-button size="small" fill="clear" (click)="exportCalendar(booking)">Add to calendar</ion-button>
+        } @if (booking.status === 'Pending' || booking.status === 'Confirmed') {
         <ion-button
           size="small"
           color="danger"

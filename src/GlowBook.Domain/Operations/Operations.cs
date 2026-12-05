@@ -30,6 +30,8 @@ public sealed class NotificationPreference
     public bool ApplicationPush { get; set; } = true;
     public bool AccountPush { get; set; } = true;
     public bool ReminderPush { get; set; } = true;
+    public bool ReminderEmail { get; set; } = true;
+    public int ReminderHoursBefore { get; set; } = 24;
     public bool EmailFallback { get; set; } = true;
     public DateTime UpdatedAtUtc { get; set; }
 }
