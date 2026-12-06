@@ -22,6 +22,17 @@ public sealed record ExperienceAnalyticsPointDto(DateOnly Date, int Searches, in
 public sealed record ExperienceAnalyticsDto(int PeriodDays, int Searches, int SuccessfulSearches, decimal SearchSuccessPercent,
     int SearchAbandonments, int BookingStarts, int BookingCompletions, decimal BookingConversionPercent,
     int RepeatCustomers, int OnboardingCompletions, int RetentionDays, IReadOnlyCollection<ExperienceAnalyticsPointDto> Daily);
+public sealed record ProductSuggestionRequest(ProductFeedbackCategory Category,
+    [property: Required, MinLength(20), MaxLength(1500)] string Details, bool Anonymous);
+public sealed record SearchGapRequest(ProductFeedbackCategory Category,
+    [property: Required, MinLength(10), MaxLength(1000)] string Details,
+    [property: MaxLength(150)] string? SearchTerm, [property: MaxLength(100)] string? City,
+    [property: Range(0, 999999.99)] decimal? MinimumPrice, [property: Range(0, 999999.99)] decimal? MaximumPrice);
+public sealed record ProductFeedbackDecisionRequest(ProductFeedbackStatus Status, [property: MaxLength(1000)] string? Note);
+public sealed record ProductFeedbackDto(Guid Id, ProductFeedbackKind Kind, ProductFeedbackCategory Category,
+    ProductFeedbackStatus Status, bool IsAnonymous, string Details, string? SearchTerm, string? City,
+    decimal? MinimumPrice, decimal? MaximumPrice, string? ReporterDisplayName, string? AdminNote,
+    DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
 
 public interface IOperationsService
 {
@@ -37,4 +48,8 @@ public interface IOperationsService
     Task<IReadOnlyCollection<AuditLogDto>> EntityHistoryAsync(string subjectType, Guid subjectId, CancellationToken ct);
     Task RecordExperienceAsync(ExperienceEventRequest request, CancellationToken ct);
     Task<ExperienceAnalyticsDto> ExperienceAnalyticsAsync(int periodDays, CancellationToken ct);
+    Task<ProductFeedbackDto?> CreateSuggestionAsync(Guid reporterId, ProductSuggestionRequest request, CancellationToken ct);
+    Task<ProductFeedbackDto?> CreateSearchGapAsync(Guid? reporterId, SearchGapRequest request, CancellationToken ct);
+    Task<IReadOnlyCollection<ProductFeedbackDto>> ProductFeedbackAsync(string? status, CancellationToken ct);
+    Task<bool> ReviewProductFeedbackAsync(Guid actorId, Guid id, ProductFeedbackDecisionRequest request, CancellationToken ct);
 }

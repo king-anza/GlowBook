@@ -325,6 +325,7 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
       bookingId: id,
       rating: body.rating,
       comment: body.comment,
+      ...(request.body as object),
       concurrencyToken: crypto.randomUUID(),
     };
     reviews = [review, ...reviews];
@@ -336,6 +337,19 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
     reviews = reviews.filter((item) => item['id'] !== path.split('/')[4]);
     return response(null, 204);
   }
+  if (path === '/api/v1/feedback/suggestions' && method === 'POST')
+    return response(
+      { id: crypto.randomUUID(), kind: 'Suggestion', status: 'Received', ...(request.body as object) },
+      202,
+    );
+  if (path === '/api/v1/feedback/search-gaps' && method === 'POST')
+    return response(
+      { id: crypto.randomUUID(), kind: 'SearchGap', status: 'Received', ...(request.body as object) },
+      202,
+    );
+  if (path === '/api/v1/admin/product-feedback' && method === 'GET') return response([]);
+  if (path.startsWith('/api/v1/admin/product-feedback/') && path.endsWith('/decision') && method === 'POST')
+    return response(null, 204);
 
   return response([], 200);
 };
@@ -456,7 +470,23 @@ function businessReviews(id: string) {
   return {
     averageRating: business.averageRating,
     reviewCount: business.reviewCount,
-    reviews: [{ id: `${business.id}-review`, rating: 5, comment: 'Lovely experience and beautiful results.' }],
+    reviews: [
+      {
+        id: `${business.id}-review`,
+        rating: 5,
+        comment: 'Lovely experience and beautiful results.',
+        breakdown: {
+          result: 5,
+          professionalism: 5,
+          punctuality: 4,
+          cleanliness: 5,
+          value: 5,
+          communication: 5,
+          photoAccuracy: 5,
+        },
+        wouldBookAgain: true,
+      },
+    ],
   };
 }
 

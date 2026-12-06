@@ -41,6 +41,7 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
     public DbSet<SafetyCase> SafetyCases => Set<SafetyCase>();
     public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     public DbSet<ExperienceEvent> ExperienceEvents => Set<ExperienceEvent>();
+    public DbSet<ProductFeedback> ProductFeedback => Set<ProductFeedback>();
     public DbSet<WorkspaceOpportunity> WorkspaceOpportunities => Set<WorkspaceOpportunity>();
     public DbSet<WorkspaceApplication> WorkspaceApplications => Set<WorkspaceApplication>();
     public DbSet<WorkspaceApplicantProfile> WorkspaceApplicantProfiles => Set<WorkspaceApplicantProfile>();
@@ -200,7 +201,11 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
         {
             entity.Property(x => x.Comment).HasMaxLength(1000); entity.Property(x => x.ModerationStatus).HasConversion<string>().HasMaxLength(30); entity.Property(x => x.ConcurrencyToken).IsConcurrencyToken();
             entity.HasIndex(x => x.BookingId).IsUnique(); entity.HasIndex(x => new { x.BusinessId, x.ModerationStatus, x.CreatedAtUtc });
-            entity.ToTable(table => table.HasCheckConstraint("CK_Review_Rating", "\"Rating\" BETWEEN 1 AND 5"));
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_Review_Rating", "\"Rating\" BETWEEN 1 AND 5");
+                table.HasCheckConstraint("CK_Review_DimensionRatings", "(\"ResultRating\" IS NULL OR \"ResultRating\" BETWEEN 1 AND 5) AND (\"ProfessionalismRating\" IS NULL OR \"ProfessionalismRating\" BETWEEN 1 AND 5) AND (\"PunctualityRating\" IS NULL OR \"PunctualityRating\" BETWEEN 1 AND 5) AND (\"CleanlinessRating\" IS NULL OR \"CleanlinessRating\" BETWEEN 1 AND 5) AND (\"ValueRating\" IS NULL OR \"ValueRating\" BETWEEN 1 AND 5) AND (\"CommunicationRating\" IS NULL OR \"CommunicationRating\" BETWEEN 1 AND 5) AND (\"PhotoAccuracyRating\" IS NULL OR \"PhotoAccuracyRating\" BETWEEN 1 AND 5)");
+            });
             entity.HasOne(x => x.Booking).WithOne().HasForeignKey<Review>(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Business).WithMany().HasForeignKey(x => x.BusinessId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.CustomerUserId).OnDelete(DeleteBehavior.Restrict);
@@ -257,6 +262,19 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
             entity.Property(x => x.EventType).HasMaxLength(50).IsRequired();
             entity.HasIndex(x => new { x.EventType, x.OccurredAtUtc });
             entity.HasIndex(x => x.OccurredAtUtc);
+        });
+        builder.Entity<ProductFeedback>(entity =>
+        {
+            entity.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            entity.Property(x => x.Category).HasConversion<string>().HasMaxLength(30);
+            entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(x => x.Details).HasMaxLength(1500).IsRequired();
+            entity.Property(x => x.SearchTerm).HasMaxLength(150); entity.Property(x => x.City).HasMaxLength(100);
+            entity.Property(x => x.MinimumPrice).HasPrecision(10, 2); entity.Property(x => x.MaximumPrice).HasPrecision(10, 2);
+            entity.Property(x => x.AdminNote).HasMaxLength(1000);
+            entity.HasIndex(x => new { x.Status, x.Kind, x.CreatedAtUtc });
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ReporterUserId).OnDelete(DeleteBehavior.SetNull);
+            entity.ToTable(table => table.HasCheckConstraint("CK_ProductFeedback_PriceRange", "\"MinimumPrice\" IS NULL OR \"MaximumPrice\" IS NULL OR \"MinimumPrice\" <= \"MaximumPrice\""));
         });
         builder.Entity<FeaturedPlacement>(entity =>
         {

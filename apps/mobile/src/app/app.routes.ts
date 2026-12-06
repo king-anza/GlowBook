@@ -42,6 +42,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/safety/safety.page').then((m) => m.SafetyPage),
   },
   {
+    path: 'feedback',
+    loadComponent: () => import('./features/feedback/feedback.page').then((m) => m.FeedbackPage),
+  },
+  {
     path: 'spaces',
     loadComponent: () => import('./features/spaces/spaces.page').then((m) => m.SpacesPage),
   },

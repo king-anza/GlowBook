@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe, KeyValuePipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -68,7 +68,13 @@ interface PortfolioImage {
 interface Reviews {
   averageRating: number;
   reviewCount: number;
-  reviews: { id: string; rating: number; comment: string | null }[];
+  reviews: {
+    id: string;
+    rating: number;
+    comment: string | null;
+    breakdown?: Record<string, number | null>;
+    wouldBookAgain?: boolean | null;
+  }[];
 }
 
 @Component({
@@ -77,6 +83,7 @@ interface Reviews {
   imports: [
     DecimalPipe,
     DatePipe,
+    KeyValuePipe,
     RouterLink,
     IonButton,
     IonContent,
@@ -120,6 +127,20 @@ export class BusinessDetailPage {
       ? (this.business()?.services.find((service) => service.offerings.some((item) => item.id === offering.id)) ?? null)
       : null;
   });
+
+  reviewDimensionLabel(key: string): string {
+    const labels: Record<string, string> = {
+      result: 'Result',
+      professionalism: 'Professionalism',
+      punctuality: 'Punctuality',
+      cleanliness: 'Cleanliness',
+      value: 'Value',
+      communication: 'Communication',
+      photoAccuracy: 'Photo accuracy',
+    };
+    return labels[key] ?? key;
+  }
+
   constructor() {
     this.loadBusiness();
     this.loadReviews();

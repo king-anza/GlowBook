@@ -20,4 +20,14 @@ public sealed class ReviewValidationTests
         var request = new ReviewRequest(5, new string('x', 1001));
         Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), [], true));
     }
+
+    [Fact]
+    public void Dimension_rating_outside_fixed_scale_is_invalid()
+    {
+        var request = new ReviewRequest(5, null, ResultRating: 6);
+        var results = new List<ValidationResult>();
+
+        Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), results, true));
+        Assert.Contains(results, error => error.MemberNames.Contains(nameof(ReviewRequest.ResultRating)));
+    }
 }

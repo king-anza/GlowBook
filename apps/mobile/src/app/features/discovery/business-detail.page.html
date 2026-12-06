@@ -178,7 +178,16 @@
       <div class="card-grid">
         @for (review of reviewData.reviews; track review.id) {
         <article class="surface-card">
-          <span class="price">{{ review.rating }} / 5</span>@if (review.comment) {
+          <span class="price">{{ review.rating }} / 5</span><span class="chip">Verified booking</span>
+          @if (review.breakdown) {
+          <div class="chip-row" aria-label="Review breakdown">
+            @for (item of review.breakdown | keyvalue; track item.key) { @if (item.value) {
+            <span class="chip">{{ reviewDimensionLabel(item.key) }} {{ item.value }}/5</span>
+            } }
+          </div>
+          } @if (review.wouldBookAgain !== null && review.wouldBookAgain !== undefined) {
+          <p>{{ review.wouldBookAgain ? 'Would book again' : 'Would not book again' }}</p>
+          } @if (review.comment) {
           <p>{{ review.comment }}</p>
           }
         </article>

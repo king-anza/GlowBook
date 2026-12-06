@@ -499,6 +499,63 @@
       }
     </section>
 
+    <h2 class="section-title">Customer voice queue</h2>
+    <p class="section-copy">
+      Suggestions and explicit missing-search reports appear here. Anonymous items do not expose a display name.
+    </p>
+    <section class="card-grid">
+      @for (item of productFeedback(); track item.id) {
+      <article class="surface-card">
+        <div class="admin-row__top">
+          <div>
+            <p class="eyebrow">{{ item.kind }} · {{ item.category }}</p>
+            <h3>{{ item.reporterDisplayName || 'Anonymous customer' }}</h3>
+          </div>
+          <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
+        </div>
+        <p>{{ item.details }}</p>
+        @if (item.searchTerm || item.city) {
+        <p class="section-copy">Search: {{ item.searchTerm || 'Not supplied' }} · {{ item.city || 'No area' }}</p>
+        } @if (item.minimumPrice !== null || item.maximumPrice !== null) {
+        <p class="section-copy">Price range: R{{ item.minimumPrice ?? 0 }} – R{{ item.maximumPrice ?? 'any' }}</p>
+        }
+        <p class="section-copy">Received {{ item.createdAtUtc | date:'medium' }}</p>
+        <ion-item class="field"
+          ><ion-textarea
+            label="Internal review note"
+            labelPlacement="stacked"
+            maxlength="1000"
+            [(ngModel)]="feedbackNotes[item.id]"
+        /></ion-item>
+        <div class="action-row">
+          <ion-button
+            size="small"
+            fill="outline"
+            [disabled]="busyId() === item.id"
+            (click)="reviewProductFeedback(item, 'Reviewing')"
+            >Reviewing</ion-button
+          >
+          <ion-button
+            size="small"
+            fill="outline"
+            [disabled]="busyId() === item.id"
+            (click)="reviewProductFeedback(item, 'Planned')"
+            >Planned</ion-button
+          >
+          <ion-button
+            size="small"
+            fill="clear"
+            [disabled]="busyId() === item.id"
+            (click)="reviewProductFeedback(item, 'Closed')"
+            >Close</ion-button
+          >
+        </div>
+      </article>
+      } @empty {
+      <div class="empty-state">No customer feedback has been submitted.</div>
+      }
+    </section>
+
     <h2 class="section-title">Review moderation</h2>
     <section class="card-grid">
       @for (review of filteredReviews(); track review.id) {

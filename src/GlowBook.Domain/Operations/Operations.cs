@@ -100,3 +100,28 @@ public sealed class ExperienceEvent
     public int Value { get; set; }
     public DateTime OccurredAtUtc { get; set; }
 }
+
+[JsonConverter(typeof(JsonStringEnumConverter<ProductFeedbackKind>))]
+public enum ProductFeedbackKind { Suggestion, SearchGap }
+[JsonConverter(typeof(JsonStringEnumConverter<ProductFeedbackCategory>))]
+public enum ProductFeedbackCategory { Feature, Service, Provider, BookingFriction, Style, Specialist, PriceRange, Location, HomeService, Availability, Other }
+[JsonConverter(typeof(JsonStringEnumConverter<ProductFeedbackStatus>))]
+public enum ProductFeedbackStatus { Received, Reviewing, Planned, Closed }
+
+public sealed class ProductFeedback
+{
+    public Guid Id { get; set; }
+    public Guid? ReporterUserId { get; set; }
+    public ProductFeedbackKind Kind { get; set; }
+    public ProductFeedbackCategory Category { get; set; }
+    public ProductFeedbackStatus Status { get; set; } = ProductFeedbackStatus.Received;
+    public bool IsAnonymous { get; set; }
+    public string Details { get; set; } = string.Empty;
+    public string? SearchTerm { get; set; }
+    public string? City { get; set; }
+    public decimal? MinimumPrice { get; set; }
+    public decimal? MaximumPrice { get; set; }
+    public string? AdminNote { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime UpdatedAtUtc { get; set; }
+}

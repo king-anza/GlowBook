@@ -99,6 +99,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+    options.AddPolicy("feedback", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 
@@ -296,6 +299,14 @@ app.MapPost("/api/v1/experience-events", async (ExperienceEventRequest request, 
     return Results.Accepted();
 }).AddEndpointFilter<ValidationFilter<ExperienceEventRequest>>().RequireRateLimiting("auth");
 
+var feedback = app.MapGroup("/api/v1/feedback");
+feedback.MapPost("/suggestions", async (ProductSuggestionRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.CreateSuggestionAsync(UserId(user), request, ct) is { } item ? Results.Accepted(value: item) : Results.BadRequest(new { detail = "Choose a supported suggestion category." }))
+    .RequireAuthorization(policy => policy.RequireRole("Customer")).AddEndpointFilter<ValidationFilter<ProductSuggestionRequest>>();
+feedback.MapPost("/search-gaps", async (SearchGapRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.CreateSearchGapAsync(OptionalUserId(user), request, ct) is { } item ? Results.Accepted(value: item) : Results.BadRequest(new { detail = "Choose a supported missing-result category and a valid price range." }))
+    .AddEndpointFilter<ValidationFilter<SearchGapRequest>>().RequireRateLimiting("feedback");
+
 var safety = app.MapGroup("/api/v1/safety").RequireAuthorization();
 safety.MapPost("/cases", async (SafetyCaseRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
     await service.CreateSafetyCaseAsync(UserId(user), request, ct) is { } item ? Results.Accepted(value: item) : Results.Conflict())
@@ -339,6 +350,10 @@ admin.MapPost("/safety-cases/{id:guid}/decision", async (Guid id, SafetyCaseDeci
     .AddEndpointFilter<ValidationFilter<SafetyCaseDecisionRequest>>();
 admin.MapGet("/entity-history/{subjectType}/{subjectId:guid}", (string subjectType, Guid subjectId, IOperationsService service, CancellationToken ct) => service.EntityHistoryAsync(subjectType, subjectId, ct));
 admin.MapGet("/experience-analytics", (int? periodDays, IOperationsService service, CancellationToken ct) => service.ExperienceAnalyticsAsync(periodDays ?? 30, ct));
+admin.MapGet("/product-feedback", (string? status, IOperationsService service, CancellationToken ct) => service.ProductFeedbackAsync(status, ct));
+admin.MapPost("/product-feedback/{id:guid}/decision", async (Guid id, ProductFeedbackDecisionRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.ReviewProductFeedbackAsync(UserId(user), id, request, ct) ? Results.NoContent() : Results.BadRequest())
+    .AddEndpointFilter<ValidationFilter<ProductFeedbackDecisionRequest>>();
 admin.MapGet("/featured-placements", (ICommercialService service, CancellationToken ct) => service.PlacementsAsync(ct));
 admin.MapPost("/featured-placements", async (PlacementRequest request, ClaimsPrincipal user, ICommercialService service, CancellationToken ct) =>
     await service.CreatePlacementAsync(UserId(user), request, ct) is { } placement ? Results.Ok(placement) : Results.BadRequest(new { detail = "Use an approved target, a range up to 90 days, and avoid overlapping placement limits." }))
@@ -364,6 +379,7 @@ static IResult ToHttpResult(AuthResult result) => result.Succeeded
     : Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Authentication request failed", extensions: new Dictionary<string, object?> { ["code"] = result.ErrorCode, ["errors"] = result.Errors });
 
 static Guid UserId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? throw new InvalidOperationException("Authenticated user has no subject claim."));
+static Guid? OptionalUserId(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id) ? id : null;
 static BookingStatus? ParseBookingAction(string action) => action.ToLowerInvariant() switch { "confirm" => BookingStatus.Confirmed, "reject" => BookingStatus.Rejected, "cancel" => BookingStatus.Cancelled, "complete" => BookingStatus.Completed, "no-show" => BookingStatus.NoShow, _ => null };
 static IResult BookingTransitionResponse(BookingTransitionResult result) => result == BookingTransitionResult.Success
     ? Results.NoContent()

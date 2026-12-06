@@ -12,6 +12,7 @@ using GlowBook.Application.Spaces;
 using GlowBook.Application.Commercial;
 using GlowBook.Application.Discovery;
 using GlowBook.Domain.Bookings;
+using GlowBook.Domain.Operations;
 using GlowBook.Infrastructure.Identity;
 using GlowBook.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -284,10 +285,32 @@ public sealed class MvpJourneyTests
         Assert.Null(insights.RepeatCustomerCount);
 
         Authorize(client, customerToken);
-        var review = await PostAsync<ReviewDto>(client, $"/api/v1/bookings/{first.Id}/review", new { rating = 5, comment = "Excellent service", concurrencyToken = (Guid?)null });
+        var review = await PostAsync<ReviewDto>(client, $"/api/v1/bookings/{first.Id}/review", new
+        {
+            rating = 5, comment = "Excellent service", resultRating = 5, professionalismRating = 5,
+            punctualityRating = 4, cleanlinessRating = 5, valueRating = 5, communicationRating = 5,
+            photoAccuracyRating = 5, wouldBookAgain = true, concurrencyToken = (Guid?)null
+        });
         Assert.Equal(5, review.Rating);
+        Assert.Equal(4, review.Breakdown.Punctuality);
+        Assert.True(review.WouldBookAgain);
+        var suggestion = await PostAsync<ProductFeedbackDto>(client, "/api/v1/feedback/suggestions", new
+        {
+            category = "Feature", details = "Please add clearer preparation guidance before appointments.", anonymous = false
+        });
+        Assert.Equal(ProductFeedbackKind.Suggestion, suggestion.Kind);
+        var searchGap = await PostAsync<ProductFeedbackDto>(client, "/api/v1/feedback/search-gaps", new
+        {
+            category = "Specialist", details = "I could not find a loc specialist with weekend availability.",
+            searchTerm = "starter locs", city = "Gqeberha", minimumPrice = 200m, maximumPrice = 800m
+        });
+        Assert.True(searchGap.IsAnonymous);
 
         Authorize(client, adminToken);
+        var productFeedback = await client.GetFromJsonAsync<List<ProductFeedbackDto>>("/api/v1/admin/product-feedback");
+        Assert.Contains(productFeedback!, x => x.Id == suggestion.Id && x.ReporterDisplayName == "Customer");
+        Assert.Contains(productFeedback!, x => x.Id == searchGap.Id && x.ReporterDisplayName is null);
+        await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/product-feedback/{suggestion.Id}/decision", new { status = "Reviewing", note = "Assess this pattern with preparation-related support contacts." }));
         var moderationReviews = await client.GetFromJsonAsync<List<AdminReviewDto>>("/api/v1/admin/reviews");
         Assert.Contains(moderationReviews!, x => x.Id == review.Id && x.Status == "Active");
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/reviews/{review.Id}/hide", new { }));

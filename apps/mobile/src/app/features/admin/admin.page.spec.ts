@@ -53,6 +53,7 @@ describe('AdminPage', () => {
       onboardingCompletions: 0,
       retentionDays: 90,
     });
+    http.expectOne(`${environment.apiUrl}/api/v1/admin/product-feedback`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/admin/featured-placements`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/admin/commercial-insights?periodDays=30`).flush({
       planInterest: {},

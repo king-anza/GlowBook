@@ -46,6 +46,13 @@
       <p class="section-copy">Follow reports, submit a concern, or unblock a business.</p>
       <ion-button fill="outline" routerLink="/safety">Open Safety centre</ion-button>
     </section>
+    <section class="surface-card" style="margin-top: 16px">
+      <h2 class="section-title" style="margin-top: 0">Help shape Glow</h2>
+      <p class="section-copy">Request a feature, service or provider, or tell us where booking felt difficult.</p>
+      <ion-button fill="outline" routerLink="/feedback" [queryParams]="{ kind: 'Suggestion' }"
+        >Share feedback</ion-button
+      >
+    </section>
     @if (isAdmin()) {
     <section class="surface-card admin-callout">
       <div>

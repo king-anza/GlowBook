@@ -24,4 +24,21 @@ public sealed class OperationsValidationTests
 
         Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), errors, true));
     }
+
+    [Fact]
+    public void Product_suggestions_require_useful_detail()
+    {
+        var request = new ProductSuggestionRequest(ProductFeedbackCategory.Feature, "Too short", false);
+
+        Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), [], true));
+    }
+
+    [Fact]
+    public void Search_gap_prices_reject_negative_values()
+    {
+        var request = new SearchGapRequest(ProductFeedbackCategory.PriceRange,
+            "I could not find an option in my price range.", null, null, -1, 500);
+
+        Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), [], true));
+    }
 }

@@ -15,7 +15,8 @@ public sealed class ReviewService(GlowBookDbContext db) : IReviewService
         var booking = await db.Bookings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == bookingId && x.CustomerUserId == customerId, ct);
         if (booking is null || booking.Status != BookingStatus.Completed || await db.Reviews.AnyAsync(x => x.BookingId == bookingId, ct)) return null;
         var now = DateTime.UtcNow;
-        var review = new Review { Id = Guid.NewGuid(), BookingId = bookingId, CustomerUserId = customerId, BusinessId = booking.BusinessId, Rating = request.Rating, Comment = Normalise(request.Comment), CreatedAtUtc = now, UpdatedAtUtc = now };
+        var review = new Review { Id = Guid.NewGuid(), BookingId = bookingId, CustomerUserId = customerId, BusinessId = booking.BusinessId, CreatedAtUtc = now, UpdatedAtUtc = now };
+        Apply(review, request);
         db.Reviews.Add(review);
         db.AuditLogs.Add(Audit(customerId, "ReviewCreated", review.Id));
         try { await db.SaveChangesAsync(ct); }
@@ -27,7 +28,7 @@ public sealed class ReviewService(GlowBookDbContext db) : IReviewService
     {
         var review = await db.Reviews.SingleOrDefaultAsync(x => x.Id == reviewId && x.CustomerUserId == customerId, ct);
         if (review is null || request.ConcurrencyToken is null || review.ConcurrencyToken != request.ConcurrencyToken) return null;
-        review.Rating = request.Rating; review.Comment = Normalise(request.Comment); review.UpdatedAtUtc = DateTime.UtcNow; review.ConcurrencyToken = Guid.NewGuid();
+        Apply(review, request); review.UpdatedAtUtc = DateTime.UtcNow; review.ConcurrencyToken = Guid.NewGuid();
         db.AuditLogs.Add(Audit(customerId, "ReviewUpdated", review.Id));
         await db.SaveChangesAsync(ct);
         return Map(review);
@@ -41,8 +42,8 @@ public sealed class ReviewService(GlowBookDbContext db) : IReviewService
     }
 
     public async Task<IReadOnlyCollection<ReviewDto>> ForCustomerAsync(Guid customerId, CancellationToken ct) =>
-        await db.Reviews.AsNoTracking().Where(x => x.CustomerUserId == customerId).OrderByDescending(x => x.CreatedAtUtc)
-            .Select(x => new ReviewDto(x.Id, x.BookingId, x.BusinessId, x.Rating, x.Comment, x.CreatedAtUtc, x.UpdatedAtUtc, x.ConcurrencyToken)).Take(100).ToListAsync(ct);
+        (await db.Reviews.AsNoTracking().Where(x => x.CustomerUserId == customerId).OrderByDescending(x => x.CreatedAtUtc)
+            .Take(100).ToArrayAsync(ct)).Select(Map).ToArray();
 
     public async Task<BusinessReviewsDto> ForBusinessAsync(Guid businessId, int page, int pageSize, CancellationToken ct)
     {
@@ -50,8 +51,8 @@ public sealed class ReviewService(GlowBookDbContext db) : IReviewService
         var query = db.Reviews.AsNoTracking().Where(x => x.BusinessId == businessId && x.Business.ApprovalStatus == BusinessApprovalStatus.Approved && x.Business.Locations.Any(l => l.IsPrimary && l.IsActive) && x.ModerationStatus == ReviewModerationStatus.Active);
         var count = await query.CountAsync(ct);
         var average = count == 0 ? 0 : await query.AverageAsync(x => x.Rating, ct);
-        var reviews = await query.OrderByDescending(x => x.CreatedAtUtc).Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(x => new ReviewDto(x.Id, x.BookingId, x.BusinessId, x.Rating, x.Comment, x.CreatedAtUtc, x.UpdatedAtUtc, x.ConcurrencyToken)).ToListAsync(ct);
+        var reviews = (await query.OrderByDescending(x => x.CreatedAtUtc).Skip((page - 1) * pageSize).Take(pageSize)
+            .ToArrayAsync(ct)).Select(Map).ToArray();
         return new BusinessReviewsDto(average, count, reviews);
     }
 
@@ -69,6 +70,15 @@ public sealed class ReviewService(GlowBookDbContext db) : IReviewService
             .Select(x => new AdminReviewDto(x.Id, x.Business.TradingName, x.Rating, x.Comment, x.ModerationStatus.ToString(), x.CreatedAtUtc)).ToListAsync(ct);
 
     private static string? Normalise(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    private static ReviewDto Map(Review review) => new(review.Id, review.BookingId, review.BusinessId, review.Rating, review.Comment, review.CreatedAtUtc, review.UpdatedAtUtc, review.ConcurrencyToken);
+    private static void Apply(Review review, ReviewRequest request)
+    {
+        review.Rating = request.Rating; review.Comment = Normalise(request.Comment);
+        review.ResultRating = request.ResultRating; review.ProfessionalismRating = request.ProfessionalismRating;
+        review.PunctualityRating = request.PunctualityRating; review.CleanlinessRating = request.CleanlinessRating;
+        review.ValueRating = request.ValueRating; review.CommunicationRating = request.CommunicationRating;
+        review.PhotoAccuracyRating = request.PhotoAccuracyRating; review.WouldBookAgain = request.WouldBookAgain;
+    }
+    private static ReviewDto Map(Review review) => new(review.Id, review.BookingId, review.BusinessId, review.Rating, review.Comment, review.CreatedAtUtc, review.UpdatedAtUtc, review.ConcurrencyToken,
+        new(review.ResultRating, review.ProfessionalismRating, review.PunctualityRating, review.CleanlinessRating, review.ValueRating, review.CommunicationRating, review.PhotoAccuracyRating), review.WouldBookAgain);
     private static AuditLog Audit(Guid actorId, string action, Guid reviewId) => new() { Id = Guid.NewGuid(), ActorUserId = actorId, Action = action, SubjectType = "Review", SubjectId = reviewId, OccurredAtUtc = DateTime.UtcNow };
 }

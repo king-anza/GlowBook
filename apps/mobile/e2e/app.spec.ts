@@ -1079,6 +1079,27 @@ test('administrator prioritises safety cases and sees aggregate experience analy
   await page.route('**/api/v1/admin/bookings', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/admin/audit-logs?**', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/admin/reviews', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/v1/admin/product-feedback', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'feedback-1',
+          kind: 'SearchGap',
+          category: 'Style',
+          status: 'Received',
+          isAnonymous: true,
+          details: 'I could not find a loc specialist near me.',
+          searchTerm: 'starter locs',
+          city: 'Gqeberha',
+          minimumPrice: null,
+          maximumPrice: null,
+          reporterDisplayName: null,
+          adminNote: null,
+          createdAtUtc: new Date().toISOString(),
+        },
+      ],
+    }),
+  );
   await page.route('**/api/v1/admin/portfolio-images', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/admin/space-reports', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/admin/safety-cases', (route) =>

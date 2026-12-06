@@ -993,6 +993,76 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Operations.ProductFeedback", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdminNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasMaxLength(1500)
+                        .HasColumnType("character varying(1500)");
+
+                    b.Property<bool>("IsAnonymous")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal?>("MaximumPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal?>("MinimumPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid?>("ReporterUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SearchTerm")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReporterUserId");
+
+                    b.HasIndex("Status", "Kind", "CreatedAtUtc");
+
+                    b.ToTable("ProductFeedback", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductFeedback_PriceRange", "\"MinimumPrice\" IS NULL OR \"MaximumPrice\" IS NULL OR \"MinimumPrice\" <= \"MaximumPrice\"");
+                        });
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Operations.PushDevice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1366,9 +1436,15 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("BusinessId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("CleanlinessRating")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Comment")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<int?>("CommunicationRating")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("ConcurrencyToken")
                         .IsConcurrencyToken()
@@ -1385,11 +1461,29 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<int?>("PhotoAccuracyRating")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ProfessionalismRating")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PunctualityRating")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ResultRating")
                         .HasColumnType("integer");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ValueRating")
+                        .HasColumnType("integer");
+
+                    b.Property<bool?>("WouldBookAgain")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
@@ -1402,6 +1496,8 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Reviews", t =>
                         {
+                            t.HasCheckConstraint("CK_Review_DimensionRatings", "(\"ResultRating\" IS NULL OR \"ResultRating\" BETWEEN 1 AND 5) AND (\"ProfessionalismRating\" IS NULL OR \"ProfessionalismRating\" BETWEEN 1 AND 5) AND (\"PunctualityRating\" IS NULL OR \"PunctualityRating\" BETWEEN 1 AND 5) AND (\"CleanlinessRating\" IS NULL OR \"CleanlinessRating\" BETWEEN 1 AND 5) AND (\"ValueRating\" IS NULL OR \"ValueRating\" BETWEEN 1 AND 5) AND (\"CommunicationRating\" IS NULL OR \"CommunicationRating\" BETWEEN 1 AND 5) AND (\"PhotoAccuracyRating\" IS NULL OR \"PhotoAccuracyRating\" BETWEEN 1 AND 5)");
+
                             t.HasCheckConstraint("CK_Review_Rating", "\"Rating\" BETWEEN 1 AND 5");
                         });
                 });
@@ -2278,6 +2374,14 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         .HasForeignKey("GlowBook.Domain.Operations.NotificationPreference", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Operations.ProductFeedback", b =>
+                {
+                    b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReporterUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("GlowBook.Domain.Operations.PushDevice", b =>

@@ -141,6 +141,21 @@ interface CuratedCollection {
   isActive: boolean;
   businessIds: string[];
 }
+interface ProductFeedback {
+  id: string;
+  kind: 'Suggestion' | 'SearchGap';
+  category: string;
+  status: 'Received' | 'Reviewing' | 'Planned' | 'Closed';
+  isAnonymous: boolean;
+  details: string;
+  searchTerm: string | null;
+  city: string | null;
+  minimumPrice: number | null;
+  maximumPrice: number | null;
+  reporterDisplayName: string | null;
+  adminNote: string | null;
+  createdAtUtc: string;
+}
 
 @Component({
   selector: 'app-admin',
@@ -178,6 +193,7 @@ export class AdminPage {
   readonly commercialInsights = signal<CommercialInsights | null>(null);
   readonly spaceTargets = signal<SpaceTarget[]>([]);
   readonly curatedCollections = signal<CuratedCollection[]>([]);
+  readonly productFeedback = signal<ProductFeedback[]>([]);
   readonly entityHistory = signal<AuditLog[]>([]);
   readonly historyTitle = signal<string | null>(null);
   readonly search = signal('');
@@ -190,6 +206,7 @@ export class AdminPage {
   readonly pageSize = 20;
   readonly rejectionReasons: Record<string, string> = {};
   readonly decisionReasons: Record<string, string> = {};
+  readonly feedbackNotes: Record<string, string> = {};
   placementTargetType: 'Business' | 'WorkspaceOpportunity' = 'Business';
   placementTargetId = '';
   placementLabel = 'Featured preview';
@@ -266,6 +283,7 @@ export class AdminPage {
     this.loadSpaceReports();
     this.loadSafetyCases();
     this.loadAnalytics();
+    this.loadProductFeedback();
     this.loadCommercial();
     this.loadCuratedCollections();
   }
@@ -439,6 +457,26 @@ export class AdminPage {
         },
         error: () => {
           this.message.set('The safety decision could not be saved.');
+          this.busyId.set(null);
+        },
+      });
+  }
+
+  reviewProductFeedback(item: ProductFeedback, status: 'Reviewing' | 'Planned' | 'Closed'): void {
+    this.busyId.set(item.id);
+    this.http
+      .post(`${environment.apiUrl}/api/v1/admin/product-feedback/${item.id}/decision`, {
+        status,
+        note: this.feedbackNotes[item.id]?.trim() || null,
+      })
+      .subscribe({
+        next: () => {
+          this.message.set('Product feedback status updated.');
+          this.busyId.set(null);
+          this.loadProductFeedback();
+        },
+        error: () => {
+          this.message.set('Product feedback could not be updated.');
           this.busyId.set(null);
         },
       });
@@ -650,6 +688,16 @@ export class AdminPage {
         next: (item) => this.analytics.set(item),
         error: () => this.message.set('Experience analytics could not be loaded.'),
       });
+  }
+
+  private loadProductFeedback(): void {
+    this.http.get<ProductFeedback[]>(`${environment.apiUrl}/api/v1/admin/product-feedback`).subscribe({
+      next: (items) => {
+        this.productFeedback.set(items);
+        for (const item of items) this.feedbackNotes[item.id] = item.adminNote ?? '';
+      },
+      error: () => this.message.set('Product feedback could not be loaded.'),
+    });
   }
 
   private loadCommercial(): void {

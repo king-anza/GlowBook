@@ -822,6 +822,11 @@ ion-card-title {
   border-color: var(--glow-plum);
   background: var(--glow-plum);
 }
+.review-dimensions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--glow-space-2);
+}
 .booking-timeline li div {
   display: flex;
   flex-direction: column;

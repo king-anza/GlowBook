@@ -50,7 +50,19 @@ interface Review {
   rating: number;
   comment: string | null;
   concurrencyToken: string;
+  breakdown?: ReviewBreakdown;
+  wouldBookAgain?: boolean | null;
 }
+interface ReviewBreakdown {
+  result: number | null;
+  professionalism: number | null;
+  punctuality: number | null;
+  cleanliness: number | null;
+  value: number | null;
+  communication: number | null;
+  photoAccuracy: number | null;
+}
+type ReviewDimension = keyof ReviewBreakdown;
 
 @Component({
   selector: 'app-bookings',
@@ -81,8 +93,19 @@ export class BookingsPage {
   readonly message = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly busyId = signal<string | null>(null);
-  readonly reviewRatings: Record<string, number> = {};
-  readonly reviewComments: Record<string, string> = {};
+  readonly reviewRatings: Partial<Record<string, number>> = {};
+  readonly reviewComments: Partial<Record<string, string>> = {};
+  readonly reviewDimensionRatings: Record<string, Partial<ReviewBreakdown>> = {};
+  readonly reviewRecommendations: Record<string, boolean | null> = {};
+  readonly reviewDimensions: { key: ReviewDimension; label: string; optional?: boolean }[] = [
+    { key: 'result', label: 'Result' },
+    { key: 'professionalism', label: 'Professionalism' },
+    { key: 'punctuality', label: 'Punctuality' },
+    { key: 'cleanliness', label: 'Cleanliness' },
+    { key: 'value', label: 'Value' },
+    { key: 'communication', label: 'Communication' },
+    { key: 'photoAccuracy', label: 'Photo accuracy', optional: true },
+  ];
   constructor() {
     if (this.route.snapshot.queryParamMap.get('rescheduled') === 'true')
       this.message.set('Your new time was requested and awaits confirmation.');
@@ -123,6 +146,8 @@ export class BookingsPage {
       .post(`${environment.apiUrl}/api/v1/bookings/${booking.id}/review`, {
         rating: this.reviewRatings[booking.id] ?? 5,
         comment: this.reviewComments[booking.id] || null,
+        ...this.reviewBreakdownRequest(booking.id),
+        wouldBookAgain: this.reviewRecommendations[booking.id] ?? null,
       })
       .subscribe({
         next: () => {
@@ -146,6 +171,8 @@ export class BookingsPage {
         rating: this.reviewRatings[review.id] ?? review.rating,
         comment: this.reviewComments[review.id] ?? review.comment,
         concurrencyToken: review.concurrencyToken,
+        ...this.reviewBreakdownRequest(review.id, review.breakdown),
+        wouldBookAgain: this.reviewRecommendations[review.id] ?? review.wouldBookAgain ?? null,
       })
       .subscribe({
         next: () => {
@@ -236,12 +263,35 @@ export class BookingsPage {
         error: () => this.error.set('The calendar event could not be downloaded.'),
       });
   }
+  reviewDimensionValue(id: string, dimension: ReviewDimension, existing?: ReviewBreakdown): number | null {
+    return (
+      this.reviewDimensionRatings[id]?.[dimension] ??
+      existing?.[dimension] ??
+      (dimension === 'photoAccuracy' ? null : 5)
+    );
+  }
+  setReviewDimension(id: string, dimension: ReviewDimension, value: number | null): void {
+    this.reviewDimensionRatings[id] = { ...this.reviewDimensionRatings[id], [dimension]: value };
+  }
+  private reviewBreakdownRequest(id: string, existing?: ReviewBreakdown): Record<string, number | null> {
+    const value = (key: ReviewDimension) => this.reviewDimensionValue(id, key, existing);
+    return {
+      resultRating: value('result'),
+      professionalismRating: value('professionalism'),
+      punctualityRating: value('punctuality'),
+      cleanlinessRating: value('cleanliness'),
+      valueRating: value('value'),
+      communicationRating: value('communication'),
+      photoAccuracyRating: value('photoAccuracy'),
+    };
+  }
   private loadReviews(): void {
     this.http.get<Review[]>(`${environment.apiUrl}/api/v1/reviews`).subscribe((items) => {
       this.reviews.set(items);
       for (const item of items) {
         this.reviewRatings[item.id] = item.rating;
         this.reviewComments[item.id] = item.comment ?? '';
+        this.reviewRecommendations[item.id] = item.wouldBookAgain ?? null;
       }
     });
   }

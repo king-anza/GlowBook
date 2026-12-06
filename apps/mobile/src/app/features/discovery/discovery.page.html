@@ -359,6 +359,12 @@
           actionLabel="Clear search"
           (action)="clearSearch()"
         />
+        <ion-button
+          fill="clear"
+          routerLink="/feedback"
+          [queryParams]="{ kind: 'SearchGap', searchTerm: search, city: city, minimumPrice: minPrice, maximumPrice: maxPrice }"
+          >Tell us what you could not find</ion-button
+        >
         }
       </div>
       @if (viewMode() === 'map') {

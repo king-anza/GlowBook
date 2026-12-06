@@ -10,6 +10,7 @@ namespace GlowBook.Infrastructure.Operations;
 internal sealed class OperationsService(GlowBookDbContext db) : IOperationsService
 {
     private const int AnalyticsRetentionDays = 90;
+    private const int ProductFeedbackRetentionDays = 730;
     private static readonly string[] ExperienceEvents = ["SearchPerformed", "SearchSucceeded", "SearchNoResults", "SearchAbandoned", "BookingStarted", "BookingCompleted", "OnboardingCompleted", "FeaturedPlacementImpression", "FeaturedPlacementClick", "PlanComparisonViewed", "BusinessShared", "ServiceShared", "OpportunityShared"];
 
     public async Task<IReadOnlyCollection<AdminUserDto>> UsersAsync(int page, int pageSize, CancellationToken ct) => await db.Users.AsNoTracking().OrderByDescending(x => x.CreatedAtUtc).Skip((Math.Clamp(page, 1, 10_000) - 1) * Math.Clamp(pageSize, 1, 100)).Take(Math.Clamp(pageSize, 1, 100)).Select(x => new AdminUserDto(x.Id, x.Email ?? string.Empty, x.DisplayName, x.AccountStatus, x.CreatedAtUtc)).ToListAsync(ct);
@@ -167,6 +168,56 @@ internal sealed class OperationsService(GlowBookDbContext db) : IOperationsServi
             starts, completions, Percent(completions, starts), repeatCustomers, onboarding, AnalyticsRetentionDays, daily);
     }
 
+    public async Task<ProductFeedbackDto?> CreateSuggestionAsync(Guid reporterId, ProductSuggestionRequest request, CancellationToken ct)
+    {
+        if (request.Category is not (ProductFeedbackCategory.Feature or ProductFeedbackCategory.Service or ProductFeedbackCategory.Provider or ProductFeedbackCategory.BookingFriction or ProductFeedbackCategory.Other)) return null;
+        await PurgeExpiredProductFeedbackAsync(ct);
+        var now = DateTime.UtcNow;
+        var item = new ProductFeedback { Id = Guid.NewGuid(), ReporterUserId = reporterId, Kind = ProductFeedbackKind.Suggestion,
+            Category = request.Category, IsAnonymous = request.Anonymous, Details = request.Details.Trim(), CreatedAtUtc = now, UpdatedAtUtc = now };
+        db.ProductFeedback.Add(item);
+        db.AuditLogs.Add(Audit(reporterId, "ProductSuggestionSubmitted", "ProductFeedback", item.Id, $"{item.Category} · anonymous:{item.IsAnonymous}"));
+        await db.SaveChangesAsync(ct);
+        return await MapProductFeedbackAsync(item, ct);
+    }
+
+    public async Task<ProductFeedbackDto?> CreateSearchGapAsync(Guid? reporterId, SearchGapRequest request, CancellationToken ct)
+    {
+        if (request.Category is not (ProductFeedbackCategory.Style or ProductFeedbackCategory.Specialist or ProductFeedbackCategory.PriceRange or ProductFeedbackCategory.Location or ProductFeedbackCategory.HomeService or ProductFeedbackCategory.Availability or ProductFeedbackCategory.Other)
+            || request.MinimumPrice.HasValue && request.MaximumPrice.HasValue && request.MinimumPrice > request.MaximumPrice) return null;
+        await PurgeExpiredProductFeedbackAsync(ct);
+        var now = DateTime.UtcNow;
+        var item = new ProductFeedback { Id = Guid.NewGuid(), ReporterUserId = reporterId, Kind = ProductFeedbackKind.SearchGap,
+            Category = request.Category, IsAnonymous = true, Details = request.Details.Trim(), SearchTerm = Normalise(request.SearchTerm), City = Normalise(request.City),
+            MinimumPrice = request.MinimumPrice, MaximumPrice = request.MaximumPrice, CreatedAtUtc = now, UpdatedAtUtc = now };
+        db.ProductFeedback.Add(item);
+        db.AuditLogs.Add(new AuditLog { Id = Guid.NewGuid(), ActorUserId = reporterId, Action = "SearchGapSubmitted", SubjectType = "ProductFeedback", SubjectId = item.Id, Details = item.Category.ToString(), OccurredAtUtc = now });
+        await db.SaveChangesAsync(ct);
+        return await MapProductFeedbackAsync(item, ct);
+    }
+
+    public async Task<IReadOnlyCollection<ProductFeedbackDto>> ProductFeedbackAsync(string? status, CancellationToken ct)
+    {
+        var query = db.ProductFeedback.AsNoTracking().AsQueryable();
+        if (Enum.TryParse<ProductFeedbackStatus>(status, true, out var parsed)) query = query.Where(x => x.Status == parsed);
+        var items = await query.OrderBy(x => x.Status == ProductFeedbackStatus.Received ? 0 : x.Status == ProductFeedbackStatus.Reviewing ? 1 : 2)
+            .ThenByDescending(x => x.CreatedAtUtc).Take(300).ToArrayAsync(ct);
+        var reporterIds = items.Where(x => !x.IsAnonymous && x.ReporterUserId.HasValue).Select(x => x.ReporterUserId!.Value).Distinct().ToArray();
+        var reporters = await db.Users.AsNoTracking().Where(x => reporterIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.DisplayName, ct);
+        return items.Select(x => MapProductFeedback(x, !x.IsAnonymous && x.ReporterUserId.HasValue
+            ? reporters.GetValueOrDefault(x.ReporterUserId.Value) : null)).ToArray();
+    }
+
+    public async Task<bool> ReviewProductFeedbackAsync(Guid actorId, Guid id, ProductFeedbackDecisionRequest request, CancellationToken ct)
+    {
+        if (request.Status is not (ProductFeedbackStatus.Reviewing or ProductFeedbackStatus.Planned or ProductFeedbackStatus.Closed)) return false;
+        var item = await db.ProductFeedback.SingleOrDefaultAsync(x => x.Id == id, ct); if (item is null) return false;
+        item.Status = request.Status; item.AdminNote = Normalise(request.Note); item.UpdatedAtUtc = DateTime.UtcNow;
+        db.AuditLogs.Add(Audit(actorId, "ProductFeedbackReviewed", "ProductFeedback", item.Id, $"{item.Status} · {item.AdminNote}"));
+        await db.SaveChangesAsync(ct); return true;
+    }
+
     private async Task<bool> SubjectExistsAsync(Guid reporterId, string type, Guid id, CancellationToken ct) => type switch
     {
         "Business" => await db.Businesses.AnyAsync(x => x.Id == id, ct),
@@ -205,6 +256,20 @@ internal sealed class OperationsService(GlowBookDbContext db) : IOperationsServi
         _ => SafetyCasePriority.Standard
     };
     private static decimal Percent(int numerator, int denominator) => denominator == 0 ? 0 : Math.Round(numerator * 100m / denominator, 1);
+    private async Task<ProductFeedbackDto> MapProductFeedbackAsync(ProductFeedback item, CancellationToken ct)
+    {
+        var reporter = !item.IsAnonymous && item.ReporterUserId.HasValue ? await db.Users.Where(x => x.Id == item.ReporterUserId).Select(x => x.DisplayName).SingleOrDefaultAsync(ct) : null;
+        return MapProductFeedback(item, reporter);
+    }
+    private static ProductFeedbackDto MapProductFeedback(ProductFeedback item, string? reporter) => new(item.Id, item.Kind, item.Category, item.Status,
+        item.IsAnonymous, item.Details, item.SearchTerm, item.City, item.MinimumPrice, item.MaximumPrice, reporter, item.AdminNote, item.CreatedAtUtc, item.UpdatedAtUtc);
+    private static string? Normalise(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private Task PurgeExpiredProductFeedbackAsync(CancellationToken ct)
+    {
+        var cutoff = DateTime.UtcNow.AddDays(-ProductFeedbackRetentionDays);
+        return db.ProductFeedback.Where(x => x.Status == ProductFeedbackStatus.Closed && x.UpdatedAtUtc < cutoff)
+            .ExecuteDeleteAsync(ct);
+    }
     private static AuditLog Audit(Guid actorId, string action, string subjectType, Guid subjectId, string? details) =>
         new() { Id = Guid.NewGuid(), ActorUserId = actorId, Action = action, SubjectType = subjectType, SubjectId = subjectId, Details = details, OccurredAtUtc = DateTime.UtcNow };
 }

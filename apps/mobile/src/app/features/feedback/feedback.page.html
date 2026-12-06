@@ -1,0 +1,82 @@
+<ion-content>
+  <main class="page-shell page-shell--narrow">
+    <section class="page-heading">
+      <p class="eyebrow">Customer voice</p>
+      <h1>Tell us what Glow should improve.</h1>
+      <p>
+        Structured feedback helps us distinguish repeated needs from isolated requests. Do not include private health,
+        payment or identity information.
+      </p>
+    </section>
+    <div class="chip-row" aria-label="Feedback type">
+      <ion-button [fill]="kind() === 'Suggestion' ? 'solid' : 'outline'" (click)="setKind('Suggestion')"
+        >Suggest an improvement</ion-button
+      >
+      <ion-button [fill]="kind() === 'SearchGap' ? 'solid' : 'outline'" (click)="setKind('SearchGap')"
+        >I could not find it</ion-button
+      >
+    </div>
+    <form class="surface-card" [formGroup]="form" (ngSubmit)="submit()" appFormBehavior>
+      <h2>{{ kind() === 'SearchGap' ? 'What was missing?' : 'What would make Glow more useful?' }}</h2>
+      <ion-list lines="none" class="form-grid">
+        <ion-item class="field">
+          <ion-select label="Category" labelPlacement="stacked" formControlName="category">
+            @for (category of (kind() === 'SearchGap' ? searchCategories : suggestionCategories); track category) {
+            <ion-select-option [value]="category">{{ category }}</ion-select-option>
+            }
+          </ion-select>
+        </ion-item>
+        @if (kind() === 'SearchGap') {
+        <ion-item class="field"
+          ><ion-input label="Search or style entered (optional)" labelPlacement="stacked" formControlName="searchTerm"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-input label="Area entered (optional)" labelPlacement="stacked" formControlName="city"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-input
+            type="number"
+            min="0"
+            label="Minimum price used (optional)"
+            labelPlacement="stacked"
+            formControlName="minimumPrice"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-input
+            type="number"
+            min="0"
+            label="Maximum price used (optional)"
+            labelPlacement="stacked"
+            formControlName="maximumPrice"
+        /></ion-item>
+        }
+        <ion-item class="field">
+          <ion-textarea
+            label="Details"
+            labelPlacement="stacked"
+            autoGrow="true"
+            [maxlength]="kind() === 'SearchGap' ? 1000 : 1500"
+            formControlName="details"
+          />
+        </ion-item>
+        @if (kind() === 'Suggestion') {
+        <ion-item
+          ><ion-checkbox formControlName="anonymous"
+            >Hide my display name from the product review queue</ion-checkbox
+          ></ion-item
+        >
+        }
+      </ion-list>
+      <p class="section-copy">
+        Search-gap reports are anonymous in the product queue. Security audit records may retain the signed-in account
+        identifier to prevent abuse.
+      </p>
+      <ion-button expand="block" type="submit" [disabled]="busy()"
+        >{{ busy() ? 'Sending…' : 'Send feedback' }}</ion-button
+      >
+    </form>
+    @if (message()) { <app-feedback-banner tone="success" [message]="message()!" /> } @if (error()) {
+    <app-feedback-banner tone="error" [message]="error()!" /> }
+    <ion-button fill="clear" routerLink="/home">Back to Discover</ion-button>
+  </main>
+</ion-content>
