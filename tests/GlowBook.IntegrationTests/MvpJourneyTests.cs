@@ -336,7 +336,25 @@ public sealed class MvpJourneyTests
         Assert.Contains(productFeedback!, x => x.Id == searchGap.Id && x.ReporterDisplayName is null);
         Assert.Contains(productFeedback!, x => x.Id == providerSuggestion.Id && x.BusinessName == business.TradingName);
         Assert.Contains(productFeedback!, x => x.Id == providerTrend.Id && x.BusinessName == business.TradingName);
-        await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/product-feedback/{suggestion.Id}/decision", new { status = "Reviewing", note = "Assess this pattern with preparation-related support contacts." }));
+        await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/product-feedback/{suggestion.Id}/decision", new
+        {
+            status = "Researching", note = "Assess this pattern with preparation-related support contacts.", isPublic = true,
+            publicTitle = "Clearer appointment preparation", publicSummary = "Provide clearer, timely preparation guidance before an appointment."
+        }));
+        var customerInsights = await client.GetFromJsonAsync<CustomerInsightsDto>("/api/v1/admin/customer-insights?periodDays=90");
+        Assert.NotNull(customerInsights);
+        Assert.True(customerInsights.RatingCount >= 1);
+        Assert.True(customerInsights.Suggestions >= 2);
+        var backlogItem = await PostAsync<InsightBacklogItemDto>(client, "/api/v1/admin/insight-backlog", new
+        {
+            sourceFeedbackId = suggestion.Id, title = "Improve appointment preparation guidance",
+            evidence = "A verified customer suggestion and related support pattern identify unclear preparation steps.",
+            frequency = 2, affectedSegment = "Customers booking preparation-sensitive services",
+            businessValue = "Reduces avoidable appointment friction and provider rework.", effort = "Small",
+            privacySafetyAssessment = "Use generic service guidance only; do not expose health details or individual booking notes."
+        });
+        Assert.Equal(suggestion.Id, backlogItem.SourceFeedbackId);
+        Assert.Contains((await client.GetFromJsonAsync<List<InsightBacklogItemDto>>("/api/v1/admin/insight-backlog"))!, x => x.Id == backlogItem.Id);
         var moderationReviews = await client.GetFromJsonAsync<List<AdminReviewDto>>("/api/v1/admin/reviews");
         Assert.Contains(moderationReviews!, x => x.Id == review.Id && x.Status == "Active");
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/reviews/{review.Id}/hide", new { }));
@@ -347,6 +365,14 @@ public sealed class MvpJourneyTests
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/portfolio-images/{portfolioImage.Id}/restore", new { }));
 
         Authorize(client, customerToken);
+        var proposals = await client.GetFromJsonAsync<List<ProductProposalDto>>("/api/v1/feedback/proposals");
+        var proposal = Assert.Single(proposals!, x => x.Id == suggestion.Id);
+        Assert.Equal(ProductFeedbackStatus.Researching, proposal.Status);
+        await SuccessAsync(client.PutAsJsonAsync($"/api/v1/feedback/proposals/{suggestion.Id}/vote", new { }));
+        proposals = await client.GetFromJsonAsync<List<ProductProposalDto>>("/api/v1/feedback/proposals");
+        proposal = Assert.Single(proposals!, x => x.Id == suggestion.Id);
+        Assert.True(proposal.HasVoted);
+        Assert.Equal(1, proposal.VoteCount);
         var second = await PostAsync<BookingDto>(client, "/api/v1/bookings", new { offeringId = offering.Id, startUtc = slots[1].StartUtc, idempotencyKey = "journey-cancel", notes = (string?)null });
         Authorize(client, intruderToken);
         var waitlist = await PostAsync<WaitlistDto>(client, "/api/v1/bookings/waitlist", new { offeringId = offering.Id, fromDate = localDate, toDate = localDate });

@@ -54,6 +54,22 @@ describe('AdminPage', () => {
       retentionDays: 90,
     });
     http.expectOne(`${environment.apiUrl}/api/v1/admin/product-feedback`).flush([]);
+    http.expectOne(`${environment.apiUrl}/api/v1/admin/customer-insights?periodDays=90`).flush({
+      periodDays: 90,
+      averageRating: 0,
+      ratingCount: 0,
+      suggestions: 0,
+      unsuccessfulSearches: 0,
+      saves: 0,
+      searchAbandonments: 0,
+      cancellations: 0,
+      repeatCustomers: 0,
+      ratingDimensions: [],
+      suggestionCategories: [],
+      regions: [],
+      seasonalPatterns: [],
+    });
+    http.expectOne(`${environment.apiUrl}/api/v1/admin/insight-backlog`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/admin/featured-placements`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/admin/commercial-insights?periodDays=30`).flush({
       planInterest: {},

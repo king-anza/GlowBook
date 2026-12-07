@@ -2,6 +2,7 @@ using GlowBook.Application.Operations;
 using GlowBook.Domain.Bookings;
 using GlowBook.Domain.Operations;
 using GlowBook.Domain.Professionals;
+using GlowBook.Domain.Reviews;
 using GlowBook.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -260,18 +261,98 @@ internal sealed class OperationsService(GlowBookDbContext db) : IOperationsServi
         var businessIds = items.Where(x => x.BusinessId.HasValue).Select(x => x.BusinessId!.Value).Distinct().ToArray();
         var businesses = await db.Businesses.AsNoTracking().Where(x => businessIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.TradingName, ct);
+        var itemIds = items.Select(x => x.Id).ToArray();
+        var votes = await db.ProductFeedbackVotes.AsNoTracking().Where(x => itemIds.Contains(x.ProductFeedbackId))
+            .GroupBy(x => x.ProductFeedbackId).ToDictionaryAsync(x => x.Key, x => x.Count(), ct);
         return items.Select(x => MapProductFeedback(x, !x.IsAnonymous && x.ReporterUserId.HasValue
             ? reporters.GetValueOrDefault(x.ReporterUserId.Value) : null,
-            x.BusinessId.HasValue ? businesses.GetValueOrDefault(x.BusinessId.Value) : null)).ToArray();
+            x.BusinessId.HasValue ? businesses.GetValueOrDefault(x.BusinessId.Value) : null, votes.GetValueOrDefault(x.Id))).ToArray();
     }
 
     public async Task<bool> ReviewProductFeedbackAsync(Guid actorId, Guid id, ProductFeedbackDecisionRequest request, CancellationToken ct)
     {
-        if (request.Status is not (ProductFeedbackStatus.Reviewing or ProductFeedbackStatus.Planned or ProductFeedbackStatus.Closed)) return false;
+        if (request.Status is not (ProductFeedbackStatus.Researching or ProductFeedbackStatus.Planned or ProductFeedbackStatus.Building
+            or ProductFeedbackStatus.Released or ProductFeedbackStatus.NotPlanned)) return false;
         var item = await db.ProductFeedback.SingleOrDefaultAsync(x => x.Id == id, ct); if (item is null) return false;
-        item.Status = request.Status; item.AdminNote = Normalise(request.Note); item.UpdatedAtUtc = DateTime.UtcNow;
+        var title = Normalise(request.PublicTitle); var summary = Normalise(request.PublicSummary);
+        if (request.IsPublic && (item.Kind != ProductFeedbackKind.Suggestion || title is null || title.Length < 5 || summary is null || summary.Length < 20)) return false;
+        item.Status = request.Status; item.AdminNote = Normalise(request.Note); item.IsPublic = request.IsPublic;
+        item.PublicTitle = request.IsPublic ? title : null; item.PublicSummary = request.IsPublic ? summary : null; item.UpdatedAtUtc = DateTime.UtcNow;
         db.AuditLogs.Add(Audit(actorId, "ProductFeedbackReviewed", "ProductFeedback", item.Id, $"{item.Status} · {item.AdminNote}"));
         await db.SaveChangesAsync(ct); return true;
+    }
+
+    public async Task<IReadOnlyCollection<ProductProposalDto>> ProductProposalsAsync(Guid? userId, CancellationToken ct)
+    {
+        var items = await db.ProductFeedback.AsNoTracking().Where(x => x.IsPublic && x.Kind == ProductFeedbackKind.Suggestion)
+            .OrderByDescending(x => x.UpdatedAtUtc).Take(100).ToArrayAsync(ct);
+        var ids = items.Select(x => x.Id).ToArray();
+        var votes = await db.ProductFeedbackVotes.AsNoTracking().Where(x => ids.Contains(x.ProductFeedbackId))
+            .GroupBy(x => x.ProductFeedbackId).ToDictionaryAsync(x => x.Key, x => x.Count(), ct);
+        var ownVotes = userId.HasValue
+            ? await db.ProductFeedbackVotes.AsNoTracking().Where(x => x.UserId == userId.Value && ids.Contains(x.ProductFeedbackId)).Select(x => x.ProductFeedbackId).ToArrayAsync(ct)
+            : [];
+        return items.Select(x => new ProductProposalDto(x.Id, x.Category, x.Status, x.PublicTitle!, x.PublicSummary!,
+            votes.GetValueOrDefault(x.Id), ownVotes.Contains(x.Id), x.UpdatedAtUtc)).ToArray();
+    }
+
+    public async Task<bool> SetProductProposalVoteAsync(Guid userId, Guid id, bool vote, CancellationToken ct)
+    {
+        if (!await db.ProductFeedback.AnyAsync(x => x.Id == id && x.IsPublic && x.Kind == ProductFeedbackKind.Suggestion, ct)) return false;
+        var existing = await db.ProductFeedbackVotes.SingleOrDefaultAsync(x => x.ProductFeedbackId == id && x.UserId == userId, ct);
+        if (vote && existing is null) db.ProductFeedbackVotes.Add(new ProductFeedbackVote { ProductFeedbackId = id, UserId = userId, CreatedAtUtc = DateTime.UtcNow });
+        if (!vote && existing is not null) db.ProductFeedbackVotes.Remove(existing);
+        if (vote == (existing is not null)) return true;
+        db.AuditLogs.Add(Audit(userId, vote ? "ProductProposalSupported" : "ProductProposalSupportRemoved", "ProductFeedback", id, null));
+        await db.SaveChangesAsync(ct); return true;
+    }
+
+    public async Task<CustomerInsightsDto> CustomerInsightsAsync(int periodDays, CancellationToken ct)
+    {
+        periodDays = periodDays is 30 or 90 or 365 ? periodDays : 90;
+        var from = DateTime.UtcNow.AddDays(-periodDays);
+        var reviews = await db.Reviews.AsNoTracking().Where(x => x.CreatedAtUtc >= from && x.ModerationStatus == ReviewModerationStatus.Active).ToArrayAsync(ct);
+        var feedback = await db.ProductFeedback.AsNoTracking().Where(x => x.CreatedAtUtc >= from).ToArrayAsync(ct);
+        var events = await db.ExperienceEvents.AsNoTracking().Where(x => x.OccurredAtUtc >= from).ToArrayAsync(ct);
+        var bookings = await db.Bookings.AsNoTracking().Where(x => x.CreatedAtUtc >= from)
+            .Select(x => new { x.CustomerUserId, x.Status, x.StartUtc, x.BusinessLocation.City }).ToArrayAsync(ct);
+        var saves = await db.SavedBusinesses.AsNoTracking().CountAsync(x => x.CreatedAtUtc >= from, ct);
+        var dimensions = new[]
+        {
+            Dimension("Result", reviews.Select(x => x.ResultRating)), Dimension("Professionalism", reviews.Select(x => x.ProfessionalismRating)),
+            Dimension("Punctuality", reviews.Select(x => x.PunctualityRating)), Dimension("Cleanliness", reviews.Select(x => x.CleanlinessRating)),
+            Dimension("Value", reviews.Select(x => x.ValueRating)), Dimension("Communication", reviews.Select(x => x.CommunicationRating))
+        }.Where(x => x.Count > 0).ToArray();
+        var categories = feedback.Where(x => x.Kind is ProductFeedbackKind.Suggestion or ProductFeedbackKind.ProviderSuggestion)
+            .GroupBy(x => x.Category.ToString()).OrderByDescending(x => x.Count()).Take(8).Select(x => new CustomerInsightBreakdownDto(x.Key, x.Count())).ToArray();
+        var regions = bookings.Where(x => !string.IsNullOrWhiteSpace(x.City)).GroupBy(x => x.City).OrderByDescending(x => x.Count()).Take(8)
+            .Select(x => new CustomerInsightBreakdownDto(x.Key, x.Count())).ToArray();
+        var seasonal = bookings.GroupBy(x => x.StartUtc.ToString("yyyy-MM")).OrderBy(x => x.Key)
+            .Select(x => new CustomerInsightBreakdownDto(x.Key, x.Count())).ToArray();
+        var completedByCustomer = bookings.Where(x => x.Status == BookingStatus.Completed).GroupBy(x => x.CustomerUserId);
+        return new CustomerInsightsDto(periodDays, reviews.Length == 0 ? 0 : Math.Round((decimal)reviews.Average(x => x.Rating), 1), reviews.Length,
+            feedback.Count(x => x.Kind is ProductFeedbackKind.Suggestion or ProductFeedbackKind.ProviderSuggestion),
+            feedback.Count(x => x.Kind == ProductFeedbackKind.SearchGap), saves, events.Count(x => x.EventType == "SearchAbandoned"),
+            bookings.Count(x => x.Status == BookingStatus.Cancelled), completedByCustomer.Count(x => x.Count() > 1), dimensions, categories, regions, seasonal);
+    }
+
+    public async Task<IReadOnlyCollection<InsightBacklogItemDto>> InsightBacklogAsync(CancellationToken ct) =>
+        await db.InsightBacklogItems.AsNoTracking().OrderByDescending(x => x.CreatedAtUtc).Take(200)
+            .Select(x => new InsightBacklogItemDto(x.Id, x.SourceFeedbackId, x.Title, x.Evidence, x.Frequency, x.AffectedSegment,
+                x.BusinessValue, x.Effort, x.PrivacySafetyAssessment, x.CreatedAtUtc)).ToArrayAsync(ct);
+
+    public async Task<InsightBacklogItemDto?> CreateInsightBacklogAsync(Guid actorId, InsightBacklogRequest request, CancellationToken ct)
+    {
+        if (request.SourceFeedbackId.HasValue && !await db.ProductFeedback.AnyAsync(x => x.Id == request.SourceFeedbackId, ct)) return null;
+        var item = new InsightBacklogItem { Id = Guid.NewGuid(), SourceFeedbackId = request.SourceFeedbackId, CreatedByAdminUserId = actorId,
+            Title = request.Title.Trim(), Evidence = request.Evidence.Trim(), Frequency = request.Frequency,
+            AffectedSegment = request.AffectedSegment.Trim(), BusinessValue = request.BusinessValue.Trim(), Effort = request.Effort,
+            PrivacySafetyAssessment = request.PrivacySafetyAssessment.Trim(), CreatedAtUtc = DateTime.UtcNow };
+        db.InsightBacklogItems.Add(item);
+        db.AuditLogs.Add(Audit(actorId, "InsightPromotedToBacklog", "InsightBacklogItem", item.Id, $"{item.Title} · frequency:{item.Frequency}"));
+        await db.SaveChangesAsync(ct);
+        return new(item.Id, item.SourceFeedbackId, item.Title, item.Evidence, item.Frequency, item.AffectedSegment,
+            item.BusinessValue, item.Effort, item.PrivacySafetyAssessment, item.CreatedAtUtc);
     }
 
     private async Task<bool> SubjectExistsAsync(Guid reporterId, string type, Guid id, CancellationToken ct) => type switch
@@ -316,15 +397,22 @@ internal sealed class OperationsService(GlowBookDbContext db) : IOperationsServi
     {
         var reporter = !item.IsAnonymous && item.ReporterUserId.HasValue ? await db.Users.Where(x => x.Id == item.ReporterUserId).Select(x => x.DisplayName).SingleOrDefaultAsync(ct) : null;
         var business = item.BusinessId.HasValue ? await db.Businesses.Where(x => x.Id == item.BusinessId).Select(x => x.TradingName).SingleOrDefaultAsync(ct) : null;
-        return MapProductFeedback(item, reporter, business);
+        var votes = await db.ProductFeedbackVotes.CountAsync(x => x.ProductFeedbackId == item.Id, ct);
+        return MapProductFeedback(item, reporter, business, votes);
     }
-    private static ProductFeedbackDto MapProductFeedback(ProductFeedback item, string? reporter, string? business) => new(item.Id, item.Kind, item.Category, item.Status,
-        item.IsAnonymous, item.Details, item.SearchTerm, item.City, item.MinimumPrice, item.MaximumPrice, reporter, item.BusinessId, business, item.AdminNote, item.CreatedAtUtc, item.UpdatedAtUtc);
+    private static ProductFeedbackDto MapProductFeedback(ProductFeedback item, string? reporter, string? business, int votes) => new(item.Id, item.Kind, item.Category, item.Status,
+        item.IsAnonymous, item.Details, item.SearchTerm, item.City, item.MinimumPrice, item.MaximumPrice, reporter, item.BusinessId, business, item.AdminNote,
+        item.IsPublic, item.PublicTitle, item.PublicSummary, votes, item.CreatedAtUtc, item.UpdatedAtUtc);
+    private static CustomerInsightBreakdownDto Dimension(string label, IEnumerable<int?> values)
+    {
+        var ratings = values.Where(x => x.HasValue).Select(x => x!.Value).ToArray();
+        return new CustomerInsightBreakdownDto(ratings.Length == 0 ? label : $"{label} {ratings.Average():0.0}/5", ratings.Length);
+    }
     private static string? Normalise(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private Task PurgeExpiredProductFeedbackAsync(CancellationToken ct)
     {
         var cutoff = DateTime.UtcNow.AddDays(-ProductFeedbackRetentionDays);
-        return db.ProductFeedback.Where(x => x.Status == ProductFeedbackStatus.Closed && x.UpdatedAtUtc < cutoff)
+        return db.ProductFeedback.Where(x => (x.Status == ProductFeedbackStatus.Closed || x.Status == ProductFeedbackStatus.NotPlanned) && x.UpdatedAtUtc < cutoff)
             .ExecuteDeleteAsync(ct);
     }
     private Task PurgeExpiredPostBookingSurveysAsync(CancellationToken ct)

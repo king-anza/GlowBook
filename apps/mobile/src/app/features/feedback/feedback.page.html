@@ -77,6 +77,30 @@
     </form>
     @if (message()) { <app-feedback-banner tone="success" [message]="message()!" /> } @if (error()) {
     <app-feedback-banner tone="error" [message]="error()!" /> }
+    <section class="page-heading">
+      <p class="eyebrow">Community proposals</p>
+      <h2>See what Glow is considering.</h2>
+      <p>Only moderated summaries are published. Support helps measure demand; it does not guarantee delivery.</p>
+    </section>
+    <section class="card-grid">
+      @for (proposal of proposals(); track proposal.id) {
+      <article class="surface-card">
+        <div class="admin-row__top">
+          <div>
+            <p class="eyebrow">{{ proposal.category }}</p>
+            <h3>{{ proposal.title }}</h3>
+          </div>
+          <span class="status-badge" [attr.data-status]="proposal.status">{{ proposal.status }}</span>
+        </div>
+        <p>{{ proposal.summary }}</p>
+        <ion-button fill="outline" [disabled]="votingId() === proposal.id" (click)="toggleVote(proposal)">
+          {{ proposal.hasVoted ? 'Remove support' : 'Support proposal' }} · {{ proposal.voteCount }}
+        </ion-button>
+      </article>
+      } @empty {
+      <div class="empty-state">No moderated proposals are published yet.</div>
+      }
+    </section>
     <ion-button fill="clear" routerLink="/home">Back to Discover</ion-button>
   </main>
 </ion-content>

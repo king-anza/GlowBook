@@ -883,6 +883,68 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.ToTable("ExperienceEvents");
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Operations.InsightBacklogItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AffectedSegment")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("BusinessValue")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByAdminUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Effort")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Evidence")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int>("Frequency")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PrivacySafetyAssessment")
+                        .IsRequired()
+                        .HasMaxLength(1500)
+                        .HasColumnType("character varying(1500)");
+
+                    b.Property<Guid?>("SourceFeedbackId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("CreatedByAdminUserId");
+
+                    b.HasIndex("SourceFeedbackId");
+
+                    b.ToTable("InsightBacklogItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_InsightBacklogItem_Frequency", "\"Frequency\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Operations.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1077,6 +1139,9 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsAnonymous")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1089,6 +1154,14 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("MinimumPrice")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("PublicSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("PublicTitle")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<Guid?>("ReporterUserId")
                         .HasColumnType("uuid");
@@ -1117,6 +1190,24 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_ProductFeedback_PriceRange", "\"MinimumPrice\" IS NULL OR \"MaximumPrice\" IS NULL OR \"MinimumPrice\" <= \"MaximumPrice\"");
                         });
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Operations.ProductFeedbackVote", b =>
+                {
+                    b.Property<Guid>("ProductFeedbackId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ProductFeedbackId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("ProductFeedbackVotes");
                 });
 
             modelBuilder.Entity("GlowBook.Domain.Operations.PushDevice", b =>
@@ -2414,6 +2505,22 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Operations.InsightBacklogItem", b =>
+                {
+                    b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByAdminUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GlowBook.Domain.Operations.ProductFeedback", "SourceFeedback")
+                        .WithMany()
+                        .HasForeignKey("SourceFeedbackId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("SourceFeedback");
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Operations.Notification", b =>
                 {
                     b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
@@ -2458,6 +2565,23 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ReporterUserId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Operations.ProductFeedbackVote", b =>
+                {
+                    b.HasOne("GlowBook.Domain.Operations.ProductFeedback", "ProductFeedback")
+                        .WithMany()
+                        .HasForeignKey("ProductFeedbackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ProductFeedback");
                 });
 
             modelBuilder.Entity("GlowBook.Domain.Operations.PushDevice", b =>

@@ -33,6 +33,7 @@ describe('FeedbackPage', () => {
     }).compileComponents();
     const http = TestBed.inject(HttpTestingController);
     const page = TestBed.createComponent(FeedbackPage).componentInstance;
+    http.expectOne(`${environment.apiUrl}/api/v1/feedback/proposals`).flush([]);
     page.form.patchValue({
       category: 'Specialist',
       details: 'I could not find a loc specialist with weekend availability.',
@@ -71,6 +72,7 @@ describe('FeedbackPage', () => {
     }).compileComponents();
     const http = TestBed.inject(HttpTestingController);
     const page = TestBed.createComponent(FeedbackPage).componentInstance;
+    http.expectOne(`${environment.apiUrl}/api/v1/feedback/proposals`).flush([]);
     page.form.patchValue({
       details: 'I could not find an option within this price range.',
       minimumPrice: 900,

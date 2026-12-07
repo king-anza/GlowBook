@@ -355,6 +355,9 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
       { id: crypto.randomUUID(), kind: 'SearchGap', status: 'Received', ...(request.body as object) },
       202,
     );
+  if (path === '/api/v1/feedback/proposals' && method === 'GET') return response([]);
+  if (path.startsWith('/api/v1/feedback/proposals/') && path.endsWith('/vote') && ['PUT', 'DELETE'].includes(method))
+    return response(null, 204);
   if (path === '/api/v1/professional/feedback/suggestions' && method === 'POST')
     return response(
       { id: crypto.randomUUID(), kind: 'ProviderSuggestion', status: 'Received', ...(request.body as object) },
@@ -368,6 +371,25 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
   if (path === '/api/v1/admin/product-feedback' && method === 'GET') return response([]);
   if (path.startsWith('/api/v1/admin/product-feedback/') && path.endsWith('/decision') && method === 'POST')
     return response(null, 204);
+  if (path === '/api/v1/admin/customer-insights' && method === 'GET')
+    return response({
+      periodDays: 90,
+      averageRating: 0,
+      ratingCount: 0,
+      suggestions: 0,
+      unsuccessfulSearches: 0,
+      saves: 0,
+      searchAbandonments: 0,
+      cancellations: 0,
+      repeatCustomers: 0,
+      ratingDimensions: [],
+      suggestionCategories: [],
+      regions: [],
+      seasonalPatterns: [],
+    });
+  if (path === '/api/v1/admin/insight-backlog' && method === 'GET') return response([]);
+  if (path === '/api/v1/admin/insight-backlog' && method === 'POST')
+    return response({ id: crypto.randomUUID(), ...(request.body as object), createdAtUtc: new Date().toISOString() });
 
   return response([], 200);
 };

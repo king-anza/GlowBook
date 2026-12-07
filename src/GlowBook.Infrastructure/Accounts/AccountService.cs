@@ -24,8 +24,10 @@ internal sealed class AccountService(GlowBookDbContext db, UserManager<Applicati
             .Select(x => new AccountSurveyDataDto(x.Id, x.BookingId, x.Variant, x.DiscoverySource.HasValue ? x.DiscoverySource.Value.ToString() : null,
                 x.PriceExperience.HasValue ? x.PriceExperience.Value.ToString() : null, x.ProviderChoiceReason.HasValue ? x.ProviderChoiceReason.Value.ToString() : null,
                 x.BookingHesitation.HasValue ? x.BookingHesitation.Value.ToString() : null, x.NextDesiredService, x.CreatedAtUtc)).ToListAsync(ct);
+        var supportedProposalIds = await db.ProductFeedbackVotes.AsNoTracking().Where(x => x.UserId == userId)
+            .OrderByDescending(x => x.CreatedAtUtc).Select(x => x.ProductFeedbackId).ToListAsync(ct);
         var business = await db.Businesses.AsNoTracking().Where(x => x.OwnerUserId == userId).Select(x => new AccountBusinessDataDto(x.Id, x.TradingName, x.Description, x.PublicEmail, x.PublicPhone, x.ApprovalStatus.ToString(), x.Locations.Where(l => l.IsPrimary).Select(l => l.AddressLine1).Single(), x.Locations.Where(l => l.IsPrimary).Select(l => l.AddressLine2).Single(), x.Locations.Where(l => l.IsPrimary).Select(l => l.Suburb).Single(), x.Locations.Where(l => l.IsPrimary).Select(l => l.City).Single(), x.Locations.Where(l => l.IsPrimary).Select(l => l.Province).Single(), x.Locations.Where(l => l.IsPrimary).Select(l => l.PostalCode).Single())).SingleOrDefaultAsync(ct);
-        return new(user.Id, user.Email ?? string.Empty, user.DisplayName, user.MarketingConsent, user.AccountStatus, user.CreatedAtUtc, user.TermsAcceptedAtUtc, user.TermsVersion, user.PrivacyNoticeAcceptedAtUtc, user.PrivacyNoticeVersion, bookings, reviews, feedback, surveys, business);
+        return new(user.Id, user.Email ?? string.Empty, user.DisplayName, user.MarketingConsent, user.AccountStatus, user.CreatedAtUtc, user.TermsAcceptedAtUtc, user.TermsVersion, user.PrivacyNoticeAcceptedAtUtc, user.PrivacyNoticeVersion, bookings, reviews, feedback, surveys, supportedProposalIds, business);
     }
 
     public async Task<AccountDataDto?> UpdateAsync(Guid userId, UpdateAccountRequest request, CancellationToken ct)
@@ -55,6 +57,7 @@ internal sealed class AccountService(GlowBookDbContext db, UserManager<Applicati
         var tokens = await db.RefreshTokens.Where(x => x.UserId == userId && x.RevokedAtUtc == null).ToListAsync(ct); foreach (var token in tokens) { token.RevokedAtUtc = DateTime.UtcNow; token.RevocationReason = "Account anonymised"; }
         var notifications = await db.Notifications.Where(x => x.RecipientUserId == userId && x.Status == NotificationStatus.Pending).ToListAsync(ct); foreach (var notification in notifications) { notification.Status = NotificationStatus.Failed; notification.ProcessedAtUtc = DateTime.UtcNow; }
         await db.ProductFeedback.Where(x => x.ReporterUserId == userId).ExecuteUpdateAsync(x => x.SetProperty(item => item.ReporterUserId, (Guid?)null).SetProperty(item => item.IsAnonymous, true), ct);
+        await db.ProductFeedbackVotes.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         var business = await db.Businesses.SingleOrDefaultAsync(x => x.OwnerUserId == userId, ct); if (business is not null) { business.ApprovalStatus = BusinessApprovalStatus.Suspended; business.PublicEmail = null; business.PublicPhone = null; business.ReviewReason = "Owner account anonymised"; business.UpdatedAtUtc = DateTime.UtcNow; }
         var result = await users.UpdateAsync(user); if (!result.Succeeded) return false;
         db.AuditLogs.Add(Audit(userId, "AccountAnonymised")); await db.SaveChangesAsync(ct); return true;

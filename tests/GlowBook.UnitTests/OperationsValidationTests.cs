@@ -58,4 +58,12 @@ public sealed class OperationsValidationTests
 
         Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), [], true));
     }
+
+    [Fact]
+    public void Insight_backlog_requires_evidence_and_privacy_review()
+    {
+        var request = new InsightBacklogRequest(null, "Idea", "Too short", 0, "All", "Low value", "Tiny", "Not reviewed");
+
+        Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), [], true));
+    }
 }

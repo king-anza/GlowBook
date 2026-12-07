@@ -310,6 +310,11 @@ feedback.MapPost("/suggestions", async (ProductSuggestionRequest request, Claims
 feedback.MapPost("/search-gaps", async (SearchGapRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
     await service.CreateSearchGapAsync(OptionalUserId(user), request, ct) is { } item ? Results.Accepted(value: item) : Results.BadRequest(new { detail = "Choose a supported missing-result category and a valid price range." }))
     .AddEndpointFilter<ValidationFilter<SearchGapRequest>>().RequireRateLimiting("feedback");
+feedback.MapGet("/proposals", (ClaimsPrincipal user, IOperationsService service, CancellationToken ct) => service.ProductProposalsAsync(OptionalUserId(user), ct));
+feedback.MapPut("/proposals/{id:guid}/vote", async (Guid id, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.SetProductProposalVoteAsync(UserId(user), id, true, ct) ? Results.NoContent() : Results.NotFound()).RequireAuthorization();
+feedback.MapDelete("/proposals/{id:guid}/vote", async (Guid id, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.SetProductProposalVoteAsync(UserId(user), id, false, ct) ? Results.NoContent() : Results.NotFound()).RequireAuthorization();
 professional.MapPost("/feedback/suggestions", async (ProviderFeedbackRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
     await service.CreateProviderSuggestionAsync(UserId(user), request, ct) is { } item ? Results.Accepted(value: item) : Results.BadRequest(new { detail = "Create a studio profile and choose a supported suggestion category." }))
     .AddEndpointFilter<ValidationFilter<ProviderFeedbackRequest>>();
@@ -364,6 +369,11 @@ admin.MapGet("/product-feedback", (string? status, IOperationsService service, C
 admin.MapPost("/product-feedback/{id:guid}/decision", async (Guid id, ProductFeedbackDecisionRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
     await service.ReviewProductFeedbackAsync(UserId(user), id, request, ct) ? Results.NoContent() : Results.BadRequest())
     .AddEndpointFilter<ValidationFilter<ProductFeedbackDecisionRequest>>();
+admin.MapGet("/customer-insights", (int? periodDays, IOperationsService service, CancellationToken ct) => service.CustomerInsightsAsync(periodDays ?? 90, ct));
+admin.MapGet("/insight-backlog", (IOperationsService service, CancellationToken ct) => service.InsightBacklogAsync(ct));
+admin.MapPost("/insight-backlog", async (InsightBacklogRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.CreateInsightBacklogAsync(UserId(user), request, ct) is { } item ? Results.Ok(item) : Results.BadRequest(new { detail = "Choose an existing source or remove the source link." }))
+    .AddEndpointFilter<ValidationFilter<InsightBacklogRequest>>();
 admin.MapGet("/featured-placements", (ICommercialService service, CancellationToken ct) => service.PlacementsAsync(ct));
 admin.MapPost("/featured-placements", async (PlacementRequest request, ClaimsPrincipal user, ICommercialService service, CancellationToken ct) =>
     await service.CreatePlacementAsync(UserId(user), request, ct) is { } placement ? Results.Ok(placement) : Results.BadRequest(new { detail = "Use an approved target, a range up to 90 days, and avoid overlapping placement limits." }))

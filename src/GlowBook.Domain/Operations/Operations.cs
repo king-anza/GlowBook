@@ -110,7 +110,7 @@ public enum ProductFeedbackCategory
     Calendar, Portfolio, Promotion, Staff, Reminder, Reporting, OfflineDemand, SeasonalChange, MissingService, PriceObjection, Other
 }
 [JsonConverter(typeof(JsonStringEnumConverter<ProductFeedbackStatus>))]
-public enum ProductFeedbackStatus { Received, Reviewing, Planned, Closed }
+public enum ProductFeedbackStatus { Received, Reviewing, Researching, Planned, Building, Released, NotPlanned, Closed }
 [JsonConverter(typeof(JsonStringEnumConverter<SurveyDiscoverySource>))]
 public enum SurveyDiscoverySource { GlowSearch, Google, SocialMedia, FriendOrFamily, ReturningCustomer, Other }
 [JsonConverter(typeof(JsonStringEnumConverter<SurveyPriceExperience>))]
@@ -135,8 +135,35 @@ public sealed class ProductFeedback
     public decimal? MinimumPrice { get; set; }
     public decimal? MaximumPrice { get; set; }
     public string? AdminNote { get; set; }
+    public bool IsPublic { get; set; }
+    public string? PublicTitle { get; set; }
+    public string? PublicSummary { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
+}
+
+public sealed class ProductFeedbackVote
+{
+    public Guid ProductFeedbackId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public ProductFeedback ProductFeedback { get; set; } = null!;
+}
+
+public sealed class InsightBacklogItem
+{
+    public Guid Id { get; set; }
+    public Guid? SourceFeedbackId { get; set; }
+    public Guid CreatedByAdminUserId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Evidence { get; set; } = string.Empty;
+    public int Frequency { get; set; }
+    public string AffectedSegment { get; set; } = string.Empty;
+    public string BusinessValue { get; set; } = string.Empty;
+    public string Effort { get; set; } = string.Empty;
+    public string PrivacySafetyAssessment { get; set; } = string.Empty;
+    public DateTime CreatedAtUtc { get; set; }
+    public ProductFeedback? SourceFeedback { get; set; }
 }
 
 public sealed class PostBookingSurvey

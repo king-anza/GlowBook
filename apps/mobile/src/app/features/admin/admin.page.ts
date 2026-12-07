@@ -145,7 +145,7 @@ interface ProductFeedback {
   id: string;
   kind: 'Suggestion' | 'SearchGap' | 'ProviderSuggestion' | 'ProviderTrend';
   category: string;
-  status: 'Received' | 'Reviewing' | 'Planned' | 'Closed';
+  status: 'Received' | 'Researching' | 'Planned' | 'Building' | 'Released' | 'NotPlanned';
   isAnonymous: boolean;
   details: string;
   searchTerm: string | null;
@@ -155,6 +155,41 @@ interface ProductFeedback {
   reporterDisplayName: string | null;
   businessName?: string | null;
   adminNote: string | null;
+  isPublic: boolean;
+  publicTitle: string | null;
+  publicSummary: string | null;
+  voteCount: number;
+  createdAtUtc: string;
+}
+interface InsightBreakdown {
+  label: string;
+  count: number;
+}
+interface CustomerInsights {
+  periodDays: number;
+  averageRating: number;
+  ratingCount: number;
+  suggestions: number;
+  unsuccessfulSearches: number;
+  saves: number;
+  searchAbandonments: number;
+  cancellations: number;
+  repeatCustomers: number;
+  ratingDimensions: InsightBreakdown[];
+  suggestionCategories: InsightBreakdown[];
+  regions: InsightBreakdown[];
+  seasonalPatterns: InsightBreakdown[];
+}
+interface InsightBacklogItem {
+  id: string;
+  sourceFeedbackId: string | null;
+  title: string;
+  evidence: string;
+  frequency: number;
+  affectedSegment: string;
+  businessValue: string;
+  effort: string;
+  privacySafetyAssessment: string;
   createdAtUtc: string;
 }
 
@@ -195,6 +230,8 @@ export class AdminPage {
   readonly spaceTargets = signal<SpaceTarget[]>([]);
   readonly curatedCollections = signal<CuratedCollection[]>([]);
   readonly productFeedback = signal<ProductFeedback[]>([]);
+  readonly customerInsights = signal<CustomerInsights | null>(null);
+  readonly insightBacklog = signal<InsightBacklogItem[]>([]);
   readonly entityHistory = signal<AuditLog[]>([]);
   readonly historyTitle = signal<string | null>(null);
   readonly search = signal('');
@@ -208,6 +245,16 @@ export class AdminPage {
   readonly rejectionReasons: Record<string, string> = {};
   readonly decisionReasons: Record<string, string> = {};
   readonly feedbackNotes: Record<string, string> = {};
+  readonly feedbackPublicTitles: Record<string, string> = {};
+  readonly feedbackPublicSummaries: Record<string, string> = {};
+  insightSourceFeedbackId = '';
+  insightTitle = '';
+  insightEvidence = '';
+  insightFrequency = 1;
+  insightAffectedSegment = '';
+  insightBusinessValue = '';
+  insightEffort = 'Unknown';
+  insightPrivacySafetyAssessment = '';
   placementTargetType: 'Business' | 'WorkspaceOpportunity' = 'Business';
   placementTargetId = '';
   placementLabel = 'Featured preview';
@@ -285,6 +332,8 @@ export class AdminPage {
     this.loadSafetyCases();
     this.loadAnalytics();
     this.loadProductFeedback();
+    this.loadCustomerInsights();
+    this.loadInsightBacklog();
     this.loadCommercial();
     this.loadCuratedCollections();
   }
@@ -463,12 +512,25 @@ export class AdminPage {
       });
   }
 
-  reviewProductFeedback(item: ProductFeedback, status: 'Reviewing' | 'Planned' | 'Closed'): void {
+  reviewProductFeedback(
+    item: ProductFeedback,
+    status: 'Researching' | 'Planned' | 'Building' | 'Released' | 'NotPlanned',
+    isPublic = item.isPublic,
+  ): void {
+    const publicTitle = this.feedbackPublicTitles[item.id]?.trim() || null;
+    const publicSummary = this.feedbackPublicSummaries[item.id]?.trim() || null;
+    if (isPublic && (!publicTitle || publicTitle.length < 5 || !publicSummary || publicSummary.length < 20)) {
+      this.message.set('Add a public title and a privacy-safe summary of at least 20 characters.');
+      return;
+    }
     this.busyId.set(item.id);
     this.http
       .post(`${environment.apiUrl}/api/v1/admin/product-feedback/${item.id}/decision`, {
         status,
         note: this.feedbackNotes[item.id]?.trim() || null,
+        isPublic,
+        publicTitle,
+        publicSummary,
       })
       .subscribe({
         next: () => {
@@ -479,6 +541,53 @@ export class AdminPage {
         error: () => {
           this.message.set('Product feedback could not be updated.');
           this.busyId.set(null);
+        },
+      });
+  }
+
+  proposalStatus(item: ProductFeedback): 'Researching' | 'Planned' | 'Building' | 'Released' | 'NotPlanned' {
+    return item.status === 'Received' ? 'Researching' : item.status;
+  }
+
+  createInsightBacklogItem(): void {
+    if (
+      this.insightTitle.trim().length < 5 ||
+      this.insightEvidence.trim().length < 20 ||
+      this.insightFrequency < 1 ||
+      this.insightAffectedSegment.trim().length < 3 ||
+      this.insightBusinessValue.trim().length < 10 ||
+      this.insightPrivacySafetyAssessment.trim().length < 20
+    ) {
+      this.message.set('Complete every evidence, value, effort and privacy assessment field.');
+      return;
+    }
+    this.busyId.set('insight-backlog-create');
+    this.http
+      .post(`${environment.apiUrl}/api/v1/admin/insight-backlog`, {
+        sourceFeedbackId: this.insightSourceFeedbackId || null,
+        title: this.insightTitle.trim(),
+        evidence: this.insightEvidence.trim(),
+        frequency: this.insightFrequency,
+        affectedSegment: this.insightAffectedSegment.trim(),
+        businessValue: this.insightBusinessValue.trim(),
+        effort: this.insightEffort,
+        privacySafetyAssessment: this.insightPrivacySafetyAssessment.trim(),
+      })
+      .subscribe({
+        next: () => {
+          this.busyId.set(null);
+          this.message.set('Evidence-backed item added to the insight backlog.');
+          this.insightTitle = '';
+          this.insightEvidence = '';
+          this.insightSourceFeedbackId = '';
+          this.insightAffectedSegment = '';
+          this.insightBusinessValue = '';
+          this.insightPrivacySafetyAssessment = '';
+          this.loadInsightBacklog();
+        },
+        error: () => {
+          this.busyId.set(null);
+          this.message.set('The insight could not be promoted to the backlog.');
         },
       });
   }
@@ -695,9 +804,27 @@ export class AdminPage {
     this.http.get<ProductFeedback[]>(`${environment.apiUrl}/api/v1/admin/product-feedback`).subscribe({
       next: (items) => {
         this.productFeedback.set(items);
-        for (const item of items) this.feedbackNotes[item.id] = item.adminNote ?? '';
+        for (const item of items) {
+          this.feedbackNotes[item.id] = item.adminNote ?? '';
+          this.feedbackPublicTitles[item.id] = item.publicTitle ?? '';
+          this.feedbackPublicSummaries[item.id] = item.publicSummary ?? '';
+        }
       },
       error: () => this.message.set('Product feedback could not be loaded.'),
+    });
+  }
+
+  private loadCustomerInsights(): void {
+    this.http.get<CustomerInsights>(`${environment.apiUrl}/api/v1/admin/customer-insights?periodDays=90`).subscribe({
+      next: (item) => this.customerInsights.set(item),
+      error: () => this.message.set('Customer insights could not be loaded.'),
+    });
+  }
+
+  private loadInsightBacklog(): void {
+    this.http.get<InsightBacklogItem[]>(`${environment.apiUrl}/api/v1/admin/insight-backlog`).subscribe({
+      next: (items) => this.insightBacklog.set(items),
+      error: () => this.message.set('The insight backlog could not be loaded.'),
     });
   }
 

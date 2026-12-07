@@ -42,6 +42,8 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
     public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     public DbSet<ExperienceEvent> ExperienceEvents => Set<ExperienceEvent>();
     public DbSet<ProductFeedback> ProductFeedback => Set<ProductFeedback>();
+    public DbSet<ProductFeedbackVote> ProductFeedbackVotes => Set<ProductFeedbackVote>();
+    public DbSet<InsightBacklogItem> InsightBacklogItems => Set<InsightBacklogItem>();
     public DbSet<PostBookingSurvey> PostBookingSurveys => Set<PostBookingSurvey>();
     public DbSet<WorkspaceOpportunity> WorkspaceOpportunities => Set<WorkspaceOpportunity>();
     public DbSet<WorkspaceApplication> WorkspaceApplications => Set<WorkspaceApplication>();
@@ -273,10 +275,32 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
             entity.Property(x => x.SearchTerm).HasMaxLength(150); entity.Property(x => x.City).HasMaxLength(100);
             entity.Property(x => x.MinimumPrice).HasPrecision(10, 2); entity.Property(x => x.MaximumPrice).HasPrecision(10, 2);
             entity.Property(x => x.AdminNote).HasMaxLength(1000);
+            entity.Property(x => x.PublicTitle).HasMaxLength(120);
+            entity.Property(x => x.PublicSummary).HasMaxLength(500);
             entity.HasIndex(x => new { x.Status, x.Kind, x.CreatedAtUtc });
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ReporterUserId).OnDelete(DeleteBehavior.SetNull);
             entity.HasOne<Business>().WithMany().HasForeignKey(x => x.BusinessId).OnDelete(DeleteBehavior.SetNull);
             entity.ToTable(table => table.HasCheckConstraint("CK_ProductFeedback_PriceRange", "\"MinimumPrice\" IS NULL OR \"MaximumPrice\" IS NULL OR \"MinimumPrice\" <= \"MaximumPrice\""));
+        });
+        builder.Entity<ProductFeedbackVote>(entity =>
+        {
+            entity.HasKey(x => new { x.ProductFeedbackId, x.UserId });
+            entity.HasIndex(x => x.UserId);
+            entity.HasOne(x => x.ProductFeedback).WithMany().HasForeignKey(x => x.ProductFeedbackId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<InsightBacklogItem>(entity =>
+        {
+            entity.Property(x => x.Title).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.Evidence).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.AffectedSegment).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.BusinessValue).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.Effort).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.PrivacySafetyAssessment).HasMaxLength(1500).IsRequired();
+            entity.HasIndex(x => x.CreatedAtUtc);
+            entity.HasOne(x => x.SourceFeedback).WithMany().HasForeignKey(x => x.SourceFeedbackId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.CreatedByAdminUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table => table.HasCheckConstraint("CK_InsightBacklogItem_Frequency", "\"Frequency\" > 0"));
         });
         builder.Entity<PostBookingSurvey>(entity =>
         {

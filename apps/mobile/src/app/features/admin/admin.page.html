@@ -499,6 +499,52 @@
       }
     </section>
 
+    @if (customerInsights(); as voice) {
+    <h2 class="section-title">Customer insights · last {{ voice.periodDays }} days</h2>
+    <p class="section-copy">Aggregated patterns support decisions without exposing individual customer profiles.</p>
+    <section class="admin-stats" aria-label="Customer insights">
+      <article class="admin-stat">
+        <strong>{{ voice.averageRating }}</strong><span>Average rating · {{ voice.ratingCount }} reviews</span>
+      </article>
+      <article class="admin-stat"><strong>{{ voice.suggestions }}</strong><span>Suggestions</span></article>
+      <article class="admin-stat">
+        <strong>{{ voice.unsuccessfulSearches }}</strong><span>Unsuccessful searches</span>
+      </article>
+      <article class="admin-stat"><strong>{{ voice.saves }}</strong><span>Salon saves</span></article>
+      <article class="admin-stat">
+        <strong>{{ voice.searchAbandonments }}</strong><span>Search abandonments</span>
+      </article>
+      <article class="admin-stat"><strong>{{ voice.cancellations }}</strong><span>Cancellations</span></article>
+      <article class="admin-stat"><strong>{{ voice.repeatCustomers }}</strong><span>Repeat customers</span></article>
+    </section>
+    <section class="card-grid">
+      <article class="surface-card">
+        <h3>Rating dimensions</h3>
+        @for (item of voice.ratingDimensions; track item.label) {
+        <p>{{ item.label }} · {{ item.count }} responses</p>
+        }
+      </article>
+      <article class="surface-card">
+        <h3>Requested themes</h3>
+        @for (item of voice.suggestionCategories; track item.label) {
+        <p>{{ item.label }} · {{ item.count }}</p>
+        }
+      </article>
+      <article class="surface-card">
+        <h3>Regional demand</h3>
+        @for (item of voice.regions; track item.label) {
+        <p>{{ item.label }} · {{ item.count }} bookings</p>
+        }
+      </article>
+      <article class="surface-card">
+        <h3>Seasonal booking pattern</h3>
+        @for (item of voice.seasonalPatterns; track item.label) {
+        <p>{{ item.label }} · {{ item.count }}</p>
+        }
+      </article>
+    </section>
+    }
+
     <h2 class="section-title">Customer voice queue</h2>
     <p class="section-copy">
       Suggestions and explicit missing-search reports appear here. Anonymous items do not expose a display name.
@@ -522,6 +568,9 @@
         <p class="section-copy">Price range: R{{ item.minimumPrice ?? 0 }} – R{{ item.maximumPrice ?? 'any' }}</p>
         }
         <p class="section-copy">Received {{ item.createdAtUtc | date:'medium' }}</p>
+        <p class="section-copy">
+          {{ item.voteCount }} community supports · {{ item.isPublic ? 'Published proposal' : 'Internal only' }}
+        </p>
         <ion-item class="field"
           ><ion-textarea
             label="Internal review note"
@@ -529,13 +578,29 @@
             maxlength="1000"
             [(ngModel)]="feedbackNotes[item.id]"
         /></ion-item>
+        @if (item.kind === 'Suggestion') {
+        <ion-item class="field"
+          ><ion-input
+            label="Public proposal title"
+            labelPlacement="stacked"
+            maxlength="120"
+            [(ngModel)]="feedbackPublicTitles[item.id]"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-textarea
+            label="Privacy-safe public summary"
+            labelPlacement="stacked"
+            maxlength="500"
+            [(ngModel)]="feedbackPublicSummaries[item.id]"
+        /></ion-item>
+        }
         <div class="action-row">
           <ion-button
             size="small"
             fill="outline"
             [disabled]="busyId() === item.id"
-            (click)="reviewProductFeedback(item, 'Reviewing')"
-            >Reviewing</ion-button
+            (click)="reviewProductFeedback(item, 'Researching')"
+            >Researching</ion-button
           >
           <ion-button
             size="small"
@@ -546,15 +611,130 @@
           >
           <ion-button
             size="small"
+            fill="outline"
+            [disabled]="busyId() === item.id"
+            (click)="reviewProductFeedback(item, 'Building')"
+            >Building</ion-button
+          >
+          <ion-button
+            size="small"
+            fill="outline"
+            [disabled]="busyId() === item.id"
+            (click)="reviewProductFeedback(item, 'Released')"
+            >Released</ion-button
+          >
+          <ion-button
+            size="small"
             fill="clear"
             [disabled]="busyId() === item.id"
-            (click)="reviewProductFeedback(item, 'Closed')"
-            >Close</ion-button
+            (click)="reviewProductFeedback(item, 'NotPlanned')"
+            >Not planned</ion-button
+          >
+          @if (item.kind === 'Suggestion') {
+          <ion-button
+            size="small"
+            [disabled]="busyId() === item.id"
+            (click)="reviewProductFeedback(item, proposalStatus(item), true)"
+            >Publish proposal</ion-button
+          >
+          @if (item.isPublic) {
+          <ion-button
+            size="small"
+            fill="clear"
+            [disabled]="busyId() === item.id"
+            (click)="reviewProductFeedback(item, proposalStatus(item), false)"
+            >Remove from public list</ion-button
+          >
+          } }
+          <ion-button
+            size="small"
+            fill="clear"
+            (click)="insightSourceFeedbackId = item.id; insightTitle = feedbackPublicTitles[item.id] || item.category"
+            >Use as evidence</ion-button
           >
         </div>
       </article>
       } @empty {
       <div class="empty-state">No customer feedback has been submitted.</div>
+      }
+    </section>
+
+    <h2 class="section-title">Insight-to-backlog workflow</h2>
+    <p class="section-copy">
+      A proposal becomes a planning candidate only after evidence, frequency, segment, value, effort and privacy/safety
+      review are recorded.
+    </p>
+    <section class="surface-card">
+      <div class="admin-tools">
+        <ion-item class="field"
+          ><ion-select label="Source feedback (optional)" labelPlacement="stacked" [(ngModel)]="insightSourceFeedbackId"
+            ><ion-select-option value="">Aggregate insight</ion-select-option>@for (item of productFeedback(); track
+            item.id) {
+            <ion-select-option [value]="item.id"
+              >{{ item.category }} · {{ item.details.slice(0, 60) }}</ion-select-option
+            >
+            }</ion-select
+          ></ion-item
+        >
+        <ion-item class="field"
+          ><ion-input label="Candidate title" labelPlacement="stacked" maxlength="150" [(ngModel)]="insightTitle"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-textarea label="Evidence" labelPlacement="stacked" maxlength="2000" [(ngModel)]="insightEvidence"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-input
+            label="Observed frequency"
+            labelPlacement="stacked"
+            type="number"
+            min="1"
+            [(ngModel)]="insightFrequency"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-input
+            label="Affected segment"
+            labelPlacement="stacked"
+            maxlength="200"
+            [(ngModel)]="insightAffectedSegment"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-textarea
+            label="Business value"
+            labelPlacement="stacked"
+            maxlength="1000"
+            [(ngModel)]="insightBusinessValue"
+        /></ion-item>
+        <ion-item class="field"
+          ><ion-select label="Estimated effort" labelPlacement="stacked" [(ngModel)]="insightEffort"
+            ><ion-select-option value="Small">Small</ion-select-option
+            ><ion-select-option value="Medium">Medium</ion-select-option
+            ><ion-select-option value="Large">Large</ion-select-option
+            ><ion-select-option value="Unknown">Unknown</ion-select-option></ion-select
+          ></ion-item
+        >
+        <ion-item class="field"
+          ><ion-textarea
+            label="Privacy and safety assessment"
+            labelPlacement="stacked"
+            maxlength="1500"
+            [(ngModel)]="insightPrivacySafetyAssessment"
+        /></ion-item>
+      </div>
+      <ion-button [disabled]="busyId() === 'insight-backlog-create'" (click)="createInsightBacklogItem()"
+        >Add planning candidate</ion-button
+      >
+    </section>
+    <section class="card-grid">
+      @for (item of insightBacklog(); track item.id) {
+      <article class="surface-card">
+        <p class="eyebrow">{{ item.effort }} effort · frequency {{ item.frequency }}</p>
+        <h3>{{ item.title }}</h3>
+        <p>{{ item.evidence }}</p>
+        <p class="section-copy">Segment: {{ item.affectedSegment }} · Value: {{ item.businessValue }}</p>
+        <p class="section-copy">Privacy/safety: {{ item.privacySafetyAssessment }}</p>
+      </article>
+      } @empty {
+      <div class="empty-state">No evidence-backed planning candidates yet.</div>
       }
     </section>
 

@@ -177,9 +177,9 @@ No GROW or VOICE implementation begins until UI-000 is complete. Do not merge or
 - [x] **VOICE-004: “I could not find it” feedback** — Capture missing styles, specialists, price ranges, locations, home services and availability when searches fail or customers abandon discovery.
 - [x] **VOICE-005: Short post-booking surveys** — Ask two or three rotating questions about discovery source, expected versus final price, provider choice, booking hesitation and next desired service.
 - [x] **VOICE-006: Provider trend submissions** — Let professionals report offline demand, frequently requested styles, seasonal changes, missing services and common price objections.
-- [ ] **VOICE-007: Suggestion voting and status** — Allow users to support proposals and see states such as received, researching, planned, building, released or not planned.
-- [ ] **VOICE-008: Customer Insights dashboard** — Aggregate ratings, suggestions, unsuccessful searches, saves, abandonment, cancellations, repeat bookings and regional/seasonal patterns without profiling individuals.
-- [ ] **VOICE-009: Insight-to-backlog workflow** — Require evidence, frequency, affected segment, business value, effort and privacy/safety assessment before converting an insight into a development task.
+- [x] **VOICE-007: Suggestion voting and status** — Allow users to support proposals and see states such as received, researching, planned, building, released or not planned.
+- [x] **VOICE-008: Customer Insights dashboard** — Aggregate ratings, suggestions, unsuccessful searches, saves, abandonment, cancellations, repeat bookings and regional/seasonal patterns without profiling individuals.
+- [x] **VOICE-009: Insight-to-backlog workflow** — Require evidence, frequency, affected segment, business value, effort and privacy/safety assessment before converting an insight into a development task.
 
 **V1 outcome:** product decisions use verified behaviour and structured customer/provider feedback, not only isolated comments.
 

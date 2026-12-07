@@ -40,11 +40,31 @@ public sealed record PostBookingSurveyRequest(
 public sealed record PostBookingSurveyDto(Guid BookingId, int Variant, bool Submitted,
     SurveyDiscoverySource? DiscoverySource, SurveyPriceExperience? PriceExperience, SurveyProviderChoiceReason? ProviderChoiceReason,
     SurveyBookingHesitation? BookingHesitation, string? NextDesiredService, DateTime? SubmittedAtUtc);
-public sealed record ProductFeedbackDecisionRequest(ProductFeedbackStatus Status, [property: MaxLength(1000)] string? Note);
+public sealed record ProductFeedbackDecisionRequest(ProductFeedbackStatus Status, [property: MaxLength(1000)] string? Note,
+    bool IsPublic = false, [property: MaxLength(120)] string? PublicTitle = null, [property: MaxLength(500)] string? PublicSummary = null);
 public sealed record ProductFeedbackDto(Guid Id, ProductFeedbackKind Kind, ProductFeedbackCategory Category,
     ProductFeedbackStatus Status, bool IsAnonymous, string Details, string? SearchTerm, string? City,
     decimal? MinimumPrice, decimal? MaximumPrice, string? ReporterDisplayName, Guid? BusinessId, string? BusinessName, string? AdminNote,
-    DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
+    bool IsPublic, string? PublicTitle, string? PublicSummary, int VoteCount, DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
+public sealed record ProductProposalDto(Guid Id, ProductFeedbackCategory Category, ProductFeedbackStatus Status,
+    string Title, string Summary, int VoteCount, bool HasVoted, DateTime UpdatedAtUtc);
+public sealed record CustomerInsightBreakdownDto(string Label, int Count);
+public sealed record CustomerInsightsDto(int PeriodDays, decimal AverageRating, int RatingCount, int Suggestions,
+    int UnsuccessfulSearches, int Saves, int SearchAbandonments, int Cancellations, int RepeatCustomers,
+    IReadOnlyCollection<CustomerInsightBreakdownDto> RatingDimensions,
+    IReadOnlyCollection<CustomerInsightBreakdownDto> SuggestionCategories,
+    IReadOnlyCollection<CustomerInsightBreakdownDto> Regions,
+    IReadOnlyCollection<CustomerInsightBreakdownDto> SeasonalPatterns);
+public sealed record InsightBacklogRequest(Guid? SourceFeedbackId,
+    [property: Required, MinLength(5), MaxLength(150)] string Title,
+    [property: Required, MinLength(20), MaxLength(2000)] string Evidence,
+    [property: Range(1, 1_000_000)] int Frequency,
+    [property: Required, MinLength(3), MaxLength(200)] string AffectedSegment,
+    [property: Required, MinLength(10), MaxLength(1000)] string BusinessValue,
+    [property: Required, RegularExpression("^(Small|Medium|Large|Unknown)$")] string Effort,
+    [property: Required, MinLength(20), MaxLength(1500)] string PrivacySafetyAssessment);
+public sealed record InsightBacklogItemDto(Guid Id, Guid? SourceFeedbackId, string Title, string Evidence, int Frequency,
+    string AffectedSegment, string BusinessValue, string Effort, string PrivacySafetyAssessment, DateTime CreatedAtUtc);
 
 public interface IOperationsService
 {
@@ -68,4 +88,9 @@ public interface IOperationsService
     Task<PostBookingSurveyDto?> CreatePostBookingSurveyAsync(Guid customerId, Guid bookingId, PostBookingSurveyRequest request, CancellationToken ct);
     Task<IReadOnlyCollection<ProductFeedbackDto>> ProductFeedbackAsync(string? status, CancellationToken ct);
     Task<bool> ReviewProductFeedbackAsync(Guid actorId, Guid id, ProductFeedbackDecisionRequest request, CancellationToken ct);
+    Task<IReadOnlyCollection<ProductProposalDto>> ProductProposalsAsync(Guid? userId, CancellationToken ct);
+    Task<bool> SetProductProposalVoteAsync(Guid userId, Guid id, bool vote, CancellationToken ct);
+    Task<CustomerInsightsDto> CustomerInsightsAsync(int periodDays, CancellationToken ct);
+    Task<IReadOnlyCollection<InsightBacklogItemDto>> InsightBacklogAsync(CancellationToken ct);
+    Task<InsightBacklogItemDto?> CreateInsightBacklogAsync(Guid actorId, InsightBacklogRequest request, CancellationToken ct);
 }
