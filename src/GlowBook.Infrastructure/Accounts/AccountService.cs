@@ -20,8 +20,12 @@ internal sealed class AccountService(GlowBookDbContext db, UserManager<Applicati
             x.ResultRating, x.ProfessionalismRating, x.PunctualityRating, x.CleanlinessRating, x.ValueRating, x.CommunicationRating, x.PhotoAccuracyRating, x.WouldBookAgain)).ToListAsync(ct);
         var feedback = await db.ProductFeedback.AsNoTracking().Where(x => x.ReporterUserId == userId).OrderByDescending(x => x.CreatedAtUtc)
             .Select(x => new AccountFeedbackDataDto(x.Id, x.Kind.ToString(), x.Category.ToString(), x.Status.ToString(), x.IsAnonymous, x.Details, x.SearchTerm, x.City, x.MinimumPrice, x.MaximumPrice, x.CreatedAtUtc)).ToListAsync(ct);
+        var surveys = await db.PostBookingSurveys.AsNoTracking().Where(x => x.CustomerUserId == userId).OrderByDescending(x => x.CreatedAtUtc)
+            .Select(x => new AccountSurveyDataDto(x.Id, x.BookingId, x.Variant, x.DiscoverySource.HasValue ? x.DiscoverySource.Value.ToString() : null,
+                x.PriceExperience.HasValue ? x.PriceExperience.Value.ToString() : null, x.ProviderChoiceReason.HasValue ? x.ProviderChoiceReason.Value.ToString() : null,
+                x.BookingHesitation.HasValue ? x.BookingHesitation.Value.ToString() : null, x.NextDesiredService, x.CreatedAtUtc)).ToListAsync(ct);
         var business = await db.Businesses.AsNoTracking().Where(x => x.OwnerUserId == userId).Select(x => new AccountBusinessDataDto(x.Id, x.TradingName, x.Description, x.PublicEmail, x.PublicPhone, x.ApprovalStatus.ToString(), x.Locations.Where(l => l.IsPrimary).Select(l => l.AddressLine1).Single(), x.Locations.Where(l => l.IsPrimary).Select(l => l.AddressLine2).Single(), x.Locations.Where(l => l.IsPrimary).Select(l => l.Suburb).Single(), x.Locations.Where(l => l.IsPrimary).Select(l => l.City).Single(), x.Locations.Where(l => l.IsPrimary).Select(l => l.Province).Single(), x.Locations.Where(l => l.IsPrimary).Select(l => l.PostalCode).Single())).SingleOrDefaultAsync(ct);
-        return new(user.Id, user.Email ?? string.Empty, user.DisplayName, user.MarketingConsent, user.AccountStatus, user.CreatedAtUtc, user.TermsAcceptedAtUtc, user.TermsVersion, user.PrivacyNoticeAcceptedAtUtc, user.PrivacyNoticeVersion, bookings, reviews, feedback, business);
+        return new(user.Id, user.Email ?? string.Empty, user.DisplayName, user.MarketingConsent, user.AccountStatus, user.CreatedAtUtc, user.TermsAcceptedAtUtc, user.TermsVersion, user.PrivacyNoticeAcceptedAtUtc, user.PrivacyNoticeVersion, bookings, reviews, feedback, surveys, business);
     }
 
     public async Task<AccountDataDto?> UpdateAsync(Guid userId, UpdateAccountRequest request, CancellationToken ct)

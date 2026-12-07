@@ -509,12 +509,14 @@
         <div class="admin-row__top">
           <div>
             <p class="eyebrow">{{ item.kind }} · {{ item.category }}</p>
-            <h3>{{ item.reporterDisplayName || 'Anonymous customer' }}</h3>
+            <h3>{{ item.businessName || item.reporterDisplayName || 'Anonymous customer' }}</h3>
           </div>
           <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
         </div>
         <p>{{ item.details }}</p>
-        @if (item.searchTerm || item.city) {
+        @if (item.businessName && item.reporterDisplayName) {
+        <p class="section-copy">Submitted by {{ item.reporterDisplayName }}</p>
+        } @if (item.searchTerm || item.city) {
         <p class="section-copy">Search: {{ item.searchTerm || 'Not supplied' }} · {{ item.city || 'No area' }}</p>
         } @if (item.minimumPrice !== null || item.maximumPrice !== null) {
         <p class="section-copy">Price range: R{{ item.minimumPrice ?? 0 }} – R{{ item.maximumPrice ?? 'any' }}</p>

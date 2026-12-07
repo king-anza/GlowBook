@@ -186,7 +186,81 @@
           >
           }
         </div>
-        }
+        @if (surveyFor(booking.id); as survey) {
+        <div class="review-panel">
+          <p class="eyebrow">Three quick questions</p>
+          @if (survey.submitted) {
+          <p><strong>Survey received.</strong> Thank you for helping Glow understand booking decisions.</p>
+          } @else {
+          <h3>Help improve discovery and booking.</h3>
+          @if (survey.variant === 1) {
+          <ion-select
+            class="field"
+            label="How did you first discover this provider?"
+            labelPlacement="stacked"
+            [(ngModel)]="surveyDiscoverySources[booking.id]"
+          >
+            <ion-select-option value="GlowSearch">Glow search</ion-select-option>
+            <ion-select-option value="Google">Google</ion-select-option>
+            <ion-select-option value="SocialMedia">Social media</ion-select-option>
+            <ion-select-option value="FriendOrFamily">Friend or family</ion-select-option>
+            <ion-select-option value="ReturningCustomer">Returning customer</ion-select-option>
+            <ion-select-option value="Other">Other</ion-select-option>
+          </ion-select>
+          <ion-select
+            class="field"
+            label="What most influenced your provider choice?"
+            labelPlacement="stacked"
+            [(ngModel)]="surveyProviderReasons[booking.id]"
+          >
+            <ion-select-option value="StyleOrPortfolio">Style or portfolio</ion-select-option>
+            <ion-select-option value="Availability">Availability</ion-select-option>
+            <ion-select-option value="Price">Price</ion-select-option>
+            <ion-select-option value="ReviewsOrTrust">Reviews or trust</ion-select-option>
+            <ion-select-option value="Location">Location</ion-select-option>
+            <ion-select-option value="ReturningProvider">Returning provider</ion-select-option>
+            <ion-select-option value="Other">Other</ion-select-option>
+          </ion-select>
+          } @else {
+          <ion-select
+            class="field"
+            label="How did the final price compare with what you expected?"
+            labelPlacement="stacked"
+            [(ngModel)]="surveyPriceExperiences[booking.id]"
+          >
+            <ion-select-option value="AsExpected">As expected</ion-select-option>
+            <ion-select-option value="LowerThanExpected">Lower than expected</ion-select-option>
+            <ion-select-option value="HigherThanExpected">Higher than expected</ion-select-option>
+            <ion-select-option value="NotSure">Not sure</ion-select-option>
+          </ion-select>
+          <ion-select
+            class="field"
+            label="What made you hesitate before booking?"
+            labelPlacement="stacked"
+            [(ngModel)]="surveyHesitations[booking.id]"
+          >
+            <ion-select-option value="None">Nothing</ion-select-option>
+            <ion-select-option value="Price">Price</ion-select-option>
+            <ion-select-option value="Availability">Availability</ion-select-option>
+            <ion-select-option value="Trust">Trust</ion-select-option>
+            <ion-select-option value="Policies">Policies</ion-select-option>
+            <ion-select-option value="Other">Other</ion-select-option>
+          </ion-select>
+          }
+          <ion-input
+            class="field"
+            label="What service would you like next?"
+            labelPlacement="stacked"
+            maxlength="150"
+            [(ngModel)]="surveyNextServices[booking.id]"
+          />
+          <ion-button size="small" [disabled]="busyId() === 'survey-' + booking.id" (click)="submitSurvey(survey)"
+            >{{ busyId() === 'survey-' + booking.id ? 'Sending…' : 'Send short survey' }}</ion-button
+          >
+          <p class="profile-muted-state">Your answers inform aggregate product decisions and are not shown publicly.</p>
+          }
+        </div>
+        } }
         <a
           class="text-link"
           [routerLink]="['/safety']"

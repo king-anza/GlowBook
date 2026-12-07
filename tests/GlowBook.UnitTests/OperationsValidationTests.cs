@@ -41,4 +41,21 @@ public sealed class OperationsValidationTests
 
         Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), [], true));
     }
+
+    [Fact]
+    public void Provider_feedback_requires_useful_detail()
+    {
+        var request = new ProviderFeedbackRequest(ProductFeedbackCategory.Calendar, "Too short");
+
+        Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), [], true));
+    }
+
+    [Fact]
+    public void Post_booking_survey_rejects_unknown_variant()
+    {
+        var request = new PostBookingSurveyRequest(3, SurveyDiscoverySource.Google, null,
+            SurveyProviderChoiceReason.StyleOrPortfolio, null, "Gel manicure");
+
+        Assert.False(Validator.TryValidateObject(request, new ValidationContext(request), [], true));
+    }
 }

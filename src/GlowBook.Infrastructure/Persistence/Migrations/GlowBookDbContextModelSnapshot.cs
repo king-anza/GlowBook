@@ -993,6 +993,57 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Operations.PostBookingSurvey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BookingHesitation")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DiscoverySource")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("NextDesiredService")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("PriceExperience")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("ProviderChoiceReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("Variant")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique();
+
+                    b.HasIndex("CustomerUserId", "CreatedAtUtc");
+
+                    b.ToTable("PostBookingSurveys", t =>
+                        {
+                            t.HasCheckConstraint("CK_PostBookingSurvey_Variant", "\"Variant\" BETWEEN 1 AND 2");
+                        });
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Operations.ProductFeedback", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1002,6 +1053,9 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.Property<string>("AdminNote")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid?>("BusinessId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Category")
                         .IsRequired()
@@ -1052,6 +1106,8 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BusinessId");
 
                     b.HasIndex("ReporterUserId");
 
@@ -2376,8 +2432,28 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Operations.PostBookingSurvey", b =>
+                {
+                    b.HasOne("GlowBook.Domain.Bookings.Booking", null)
+                        .WithOne()
+                        .HasForeignKey("GlowBook.Domain.Operations.PostBookingSurvey", "BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Operations.ProductFeedback", b =>
                 {
+                    b.HasOne("GlowBook.Domain.Professionals.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("GlowBook.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("ReporterUserId")

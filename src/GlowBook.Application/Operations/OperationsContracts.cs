@@ -28,10 +28,22 @@ public sealed record SearchGapRequest(ProductFeedbackCategory Category,
     [property: Required, MinLength(10), MaxLength(1000)] string Details,
     [property: MaxLength(150)] string? SearchTerm, [property: MaxLength(100)] string? City,
     [property: Range(0, 999999.99)] decimal? MinimumPrice, [property: Range(0, 999999.99)] decimal? MaximumPrice);
+public sealed record ProviderFeedbackRequest(ProductFeedbackCategory Category,
+    [property: Required, MinLength(20), MaxLength(1500)] string Details);
+public sealed record PostBookingSurveyRequest(
+    [property: Range(1, 2)] int Variant,
+    SurveyDiscoverySource? DiscoverySource,
+    SurveyPriceExperience? PriceExperience,
+    SurveyProviderChoiceReason? ProviderChoiceReason,
+    SurveyBookingHesitation? BookingHesitation,
+    [property: MaxLength(150)] string? NextDesiredService);
+public sealed record PostBookingSurveyDto(Guid BookingId, int Variant, bool Submitted,
+    SurveyDiscoverySource? DiscoverySource, SurveyPriceExperience? PriceExperience, SurveyProviderChoiceReason? ProviderChoiceReason,
+    SurveyBookingHesitation? BookingHesitation, string? NextDesiredService, DateTime? SubmittedAtUtc);
 public sealed record ProductFeedbackDecisionRequest(ProductFeedbackStatus Status, [property: MaxLength(1000)] string? Note);
 public sealed record ProductFeedbackDto(Guid Id, ProductFeedbackKind Kind, ProductFeedbackCategory Category,
     ProductFeedbackStatus Status, bool IsAnonymous, string Details, string? SearchTerm, string? City,
-    decimal? MinimumPrice, decimal? MaximumPrice, string? ReporterDisplayName, string? AdminNote,
+    decimal? MinimumPrice, decimal? MaximumPrice, string? ReporterDisplayName, Guid? BusinessId, string? BusinessName, string? AdminNote,
     DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
 
 public interface IOperationsService
@@ -50,6 +62,10 @@ public interface IOperationsService
     Task<ExperienceAnalyticsDto> ExperienceAnalyticsAsync(int periodDays, CancellationToken ct);
     Task<ProductFeedbackDto?> CreateSuggestionAsync(Guid reporterId, ProductSuggestionRequest request, CancellationToken ct);
     Task<ProductFeedbackDto?> CreateSearchGapAsync(Guid? reporterId, SearchGapRequest request, CancellationToken ct);
+    Task<ProductFeedbackDto?> CreateProviderSuggestionAsync(Guid reporterId, ProviderFeedbackRequest request, CancellationToken ct);
+    Task<ProductFeedbackDto?> CreateProviderTrendAsync(Guid reporterId, ProviderFeedbackRequest request, CancellationToken ct);
+    Task<IReadOnlyCollection<PostBookingSurveyDto>> PostBookingSurveysAsync(Guid customerId, CancellationToken ct);
+    Task<PostBookingSurveyDto?> CreatePostBookingSurveyAsync(Guid customerId, Guid bookingId, PostBookingSurveyRequest request, CancellationToken ct);
     Task<IReadOnlyCollection<ProductFeedbackDto>> ProductFeedbackAsync(string? status, CancellationToken ct);
     Task<bool> ReviewProductFeedbackAsync(Guid actorId, Guid id, ProductFeedbackDecisionRequest request, CancellationToken ct);
 }

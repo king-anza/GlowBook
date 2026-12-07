@@ -143,7 +143,7 @@ interface CuratedCollection {
 }
 interface ProductFeedback {
   id: string;
-  kind: 'Suggestion' | 'SearchGap';
+  kind: 'Suggestion' | 'SearchGap' | 'ProviderSuggestion' | 'ProviderTrend';
   category: string;
   status: 'Received' | 'Reviewing' | 'Planned' | 'Closed';
   isAnonymous: boolean;
@@ -153,6 +153,7 @@ interface ProductFeedback {
   minimumPrice: number | null;
   maximumPrice: number | null;
   reporterDisplayName: string | null;
+  businessName?: string | null;
   adminNote: string | null;
   createdAtUtc: string;
 }

@@ -256,6 +256,10 @@ customer.MapDelete("/waitlist/{id:guid}", async (Guid id, ClaimsPrincipal user, 
 customer.MapGet("/{id:guid}/calendar.ics", async (Guid id, ClaimsPrincipal user, IBookingService service, CancellationToken ct) =>
     await service.CalendarAsync(UserId(user), id, ct) is { } calendar ? Results.Text(calendar, "text/calendar; charset=utf-8") : Results.NotFound());
 customer.MapPost("/{id:guid}/review", async (Guid id, CustomerReviewRequest request, ClaimsPrincipal user, IReviewService service, CancellationToken ct) => await service.CreateAsync(UserId(user), id, request, ct) is { } review ? Results.Ok(review) : Results.Conflict()).AddEndpointFilter<ValidationFilter<CustomerReviewRequest>>();
+customer.MapGet("/surveys", (ClaimsPrincipal user, IOperationsService service, CancellationToken ct) => service.PostBookingSurveysAsync(UserId(user), ct));
+customer.MapPost("/{id:guid}/survey", async (Guid id, PostBookingSurveyRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.CreatePostBookingSurveyAsync(UserId(user), id, request, ct) is { } survey ? Results.Ok(survey) : Results.Conflict())
+    .AddEndpointFilter<ValidationFilter<PostBookingSurveyRequest>>();
 app.MapPatch("/api/v1/reviews/{id:guid}", async (Guid id, CustomerReviewRequest request, ClaimsPrincipal user, IReviewService service, CancellationToken ct) => await service.UpdateAsync(UserId(user), id, request, ct) is { } review ? Results.Ok(review) : Results.Conflict()).RequireAuthorization(policy => policy.RequireRole("Customer")).AddEndpointFilter<ValidationFilter<CustomerReviewRequest>>();
 app.MapDelete("/api/v1/reviews/{id:guid}", async (Guid id, ClaimsPrincipal user, IReviewService service, CancellationToken ct) => await service.DeleteAsync(UserId(user), id, ct) ? Results.NoContent() : Results.NotFound()).RequireAuthorization(policy => policy.RequireRole("Customer"));
 app.MapGet("/api/v1/reviews", (ClaimsPrincipal user, IReviewService service, CancellationToken ct) => service.ForCustomerAsync(UserId(user), ct)).RequireAuthorization(policy => policy.RequireRole("Customer"));
@@ -306,6 +310,12 @@ feedback.MapPost("/suggestions", async (ProductSuggestionRequest request, Claims
 feedback.MapPost("/search-gaps", async (SearchGapRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
     await service.CreateSearchGapAsync(OptionalUserId(user), request, ct) is { } item ? Results.Accepted(value: item) : Results.BadRequest(new { detail = "Choose a supported missing-result category and a valid price range." }))
     .AddEndpointFilter<ValidationFilter<SearchGapRequest>>().RequireRateLimiting("feedback");
+professional.MapPost("/feedback/suggestions", async (ProviderFeedbackRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.CreateProviderSuggestionAsync(UserId(user), request, ct) is { } item ? Results.Accepted(value: item) : Results.BadRequest(new { detail = "Create a studio profile and choose a supported suggestion category." }))
+    .AddEndpointFilter<ValidationFilter<ProviderFeedbackRequest>>();
+professional.MapPost("/feedback/trends", async (ProviderFeedbackRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>
+    await service.CreateProviderTrendAsync(UserId(user), request, ct) is { } item ? Results.Accepted(value: item) : Results.BadRequest(new { detail = "Create a studio profile and choose a supported trend category." }))
+    .AddEndpointFilter<ValidationFilter<ProviderFeedbackRequest>>();
 
 var safety = app.MapGroup("/api/v1/safety").RequireAuthorization();
 safety.MapPost("/cases", async (SafetyCaseRequest request, ClaimsPrincipal user, IOperationsService service, CancellationToken ct) =>

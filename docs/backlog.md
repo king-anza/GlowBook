@@ -173,10 +173,10 @@ No GROW or VOICE implementation begins until UI-000 is complete. Do not merge or
 
 - [x] **VOICE-001: Verified multidimensional appointment ratings** — After a completed booking, collect ratings for result, professionalism, punctuality, cleanliness, value, communication and photo accuracy, plus whether the customer would book again.
 - [x] **VOICE-002: Customer suggestion box** — Let customers request features/services, report booking friction, suggest providers and explain unmet needs, with categories, optional anonymity and moderation.
-- [ ] **VOICE-003: Provider/studio suggestion box** — Let professionals request calendar, portfolio, promotion, staff, reminder, reporting and other business tools.
+- [x] **VOICE-003: Provider/studio suggestion box** — Let professionals request calendar, portfolio, promotion, staff, reminder, reporting and other business tools.
 - [x] **VOICE-004: “I could not find it” feedback** — Capture missing styles, specialists, price ranges, locations, home services and availability when searches fail or customers abandon discovery.
-- [ ] **VOICE-005: Short post-booking surveys** — Ask two or three rotating questions about discovery source, expected versus final price, provider choice, booking hesitation and next desired service.
-- [ ] **VOICE-006: Provider trend submissions** — Let professionals report offline demand, frequently requested styles, seasonal changes, missing services and common price objections.
+- [x] **VOICE-005: Short post-booking surveys** — Ask two or three rotating questions about discovery source, expected versus final price, provider choice, booking hesitation and next desired service.
+- [x] **VOICE-006: Provider trend submissions** — Let professionals report offline demand, frequently requested styles, seasonal changes, missing services and common price objections.
 - [ ] **VOICE-007: Suggestion voting and status** — Allow users to support proposals and see states such as received, researching, planned, building, released or not planned.
 - [ ] **VOICE-008: Customer Insights dashboard** — Aggregate ratings, suggestions, unsuccessful searches, saves, abandonment, cancellations, repeat bookings and regional/seasonal patterns without profiling individuals.
 - [ ] **VOICE-009: Insight-to-backlog workflow** — Require evidence, frequency, affected segment, business value, effort and privacy/safety assessment before converting an insight into a development task.

@@ -42,6 +42,7 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
     public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     public DbSet<ExperienceEvent> ExperienceEvents => Set<ExperienceEvent>();
     public DbSet<ProductFeedback> ProductFeedback => Set<ProductFeedback>();
+    public DbSet<PostBookingSurvey> PostBookingSurveys => Set<PostBookingSurvey>();
     public DbSet<WorkspaceOpportunity> WorkspaceOpportunities => Set<WorkspaceOpportunity>();
     public DbSet<WorkspaceApplication> WorkspaceApplications => Set<WorkspaceApplication>();
     public DbSet<WorkspaceApplicantProfile> WorkspaceApplicantProfiles => Set<WorkspaceApplicantProfile>();
@@ -274,7 +275,21 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
             entity.Property(x => x.AdminNote).HasMaxLength(1000);
             entity.HasIndex(x => new { x.Status, x.Kind, x.CreatedAtUtc });
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ReporterUserId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<Business>().WithMany().HasForeignKey(x => x.BusinessId).OnDelete(DeleteBehavior.SetNull);
             entity.ToTable(table => table.HasCheckConstraint("CK_ProductFeedback_PriceRange", "\"MinimumPrice\" IS NULL OR \"MaximumPrice\" IS NULL OR \"MinimumPrice\" <= \"MaximumPrice\""));
+        });
+        builder.Entity<PostBookingSurvey>(entity =>
+        {
+            entity.Property(x => x.DiscoverySource).HasConversion<string>().HasMaxLength(30);
+            entity.Property(x => x.PriceExperience).HasConversion<string>().HasMaxLength(30);
+            entity.Property(x => x.ProviderChoiceReason).HasConversion<string>().HasMaxLength(30);
+            entity.Property(x => x.BookingHesitation).HasConversion<string>().HasMaxLength(30);
+            entity.Property(x => x.NextDesiredService).HasMaxLength(150);
+            entity.HasIndex(x => x.BookingId).IsUnique();
+            entity.HasIndex(x => new { x.CustomerUserId, x.CreatedAtUtc });
+            entity.HasOne<Booking>().WithOne().HasForeignKey<PostBookingSurvey>(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.CustomerUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table => table.HasCheckConstraint("CK_PostBookingSurvey_Variant", "\"Variant\" BETWEEN 1 AND 2"));
         });
         builder.Entity<FeaturedPlacement>(entity =>
         {

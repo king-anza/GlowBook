@@ -11,6 +11,7 @@ internal sealed class OperationsService(GlowBookDbContext db) : IOperationsServi
 {
     private const int AnalyticsRetentionDays = 90;
     private const int ProductFeedbackRetentionDays = 730;
+    private const int PostBookingSurveyRetentionDays = 730;
     private static readonly string[] ExperienceEvents = ["SearchPerformed", "SearchSucceeded", "SearchNoResults", "SearchAbandoned", "BookingStarted", "BookingCompleted", "OnboardingCompleted", "FeaturedPlacementImpression", "FeaturedPlacementClick", "PlanComparisonViewed", "BusinessShared", "ServiceShared", "OpportunityShared"];
 
     public async Task<IReadOnlyCollection<AdminUserDto>> UsersAsync(int page, int pageSize, CancellationToken ct) => await db.Users.AsNoTracking().OrderByDescending(x => x.CreatedAtUtc).Skip((Math.Clamp(page, 1, 10_000) - 1) * Math.Clamp(pageSize, 1, 100)).Take(Math.Clamp(pageSize, 1, 100)).Select(x => new AdminUserDto(x.Id, x.Email ?? string.Empty, x.DisplayName, x.AccountStatus, x.CreatedAtUtc)).ToListAsync(ct);
@@ -196,6 +197,57 @@ internal sealed class OperationsService(GlowBookDbContext db) : IOperationsServi
         return await MapProductFeedbackAsync(item, ct);
     }
 
+    public Task<ProductFeedbackDto?> CreateProviderSuggestionAsync(Guid reporterId, ProviderFeedbackRequest request, CancellationToken ct) =>
+        CreateProviderFeedbackAsync(reporterId, ProductFeedbackKind.ProviderSuggestion, request,
+            [ProductFeedbackCategory.Calendar, ProductFeedbackCategory.Portfolio, ProductFeedbackCategory.Promotion,
+             ProductFeedbackCategory.Staff, ProductFeedbackCategory.Reminder, ProductFeedbackCategory.Reporting,
+             ProductFeedbackCategory.Other], ct);
+
+    public Task<ProductFeedbackDto?> CreateProviderTrendAsync(Guid reporterId, ProviderFeedbackRequest request, CancellationToken ct) =>
+        CreateProviderFeedbackAsync(reporterId, ProductFeedbackKind.ProviderTrend, request,
+            [ProductFeedbackCategory.OfflineDemand, ProductFeedbackCategory.SeasonalChange,
+             ProductFeedbackCategory.MissingService, ProductFeedbackCategory.PriceObjection,
+             ProductFeedbackCategory.Other], ct);
+
+    public async Task<IReadOnlyCollection<PostBookingSurveyDto>> PostBookingSurveysAsync(Guid customerId, CancellationToken ct)
+    {
+        await PurgeExpiredPostBookingSurveysAsync(ct);
+        var bookingIds = await db.Bookings.AsNoTracking()
+            .Where(x => x.CustomerUserId == customerId && x.Status == BookingStatus.Completed)
+            .OrderByDescending(x => x.EndUtc).Take(50).Select(x => x.Id).ToArrayAsync(ct);
+        var submitted = await db.PostBookingSurveys.AsNoTracking().Where(x => x.CustomerUserId == customerId && bookingIds.Contains(x.BookingId))
+            .ToDictionaryAsync(x => x.BookingId, ct);
+        return bookingIds.Select(id => submitted.TryGetValue(id, out var item)
+            ? MapSurvey(item)
+            : new PostBookingSurveyDto(id, SurveyVariant(id), false, null, null, null, null, null, null)).ToArray();
+    }
+
+    public async Task<PostBookingSurveyDto?> CreatePostBookingSurveyAsync(Guid customerId, Guid bookingId, PostBookingSurveyRequest request, CancellationToken ct)
+    {
+        await PurgeExpiredPostBookingSurveysAsync(ct);
+        var eligible = await db.Bookings.AsNoTracking().AnyAsync(x => x.Id == bookingId && x.CustomerUserId == customerId && x.Status == BookingStatus.Completed, ct);
+        if (!eligible || request.Variant != SurveyVariant(bookingId) || await db.PostBookingSurveys.AnyAsync(x => x.BookingId == bookingId, ct)) return null;
+        var nextService = Normalise(request.NextDesiredService);
+        var valid = request.Variant == 1
+            ? request.DiscoverySource.HasValue && request.ProviderChoiceReason.HasValue && nextService is not null
+            : request.PriceExperience.HasValue && request.BookingHesitation.HasValue && nextService is not null;
+        if (!valid) return null;
+        var item = new PostBookingSurvey
+        {
+            Id = Guid.NewGuid(), BookingId = bookingId, CustomerUserId = customerId, Variant = request.Variant,
+            DiscoverySource = request.Variant == 1 ? request.DiscoverySource : null,
+            ProviderChoiceReason = request.Variant == 1 ? request.ProviderChoiceReason : null,
+            PriceExperience = request.Variant == 2 ? request.PriceExperience : null,
+            BookingHesitation = request.Variant == 2 ? request.BookingHesitation : null,
+            NextDesiredService = nextService, CreatedAtUtc = DateTime.UtcNow
+        };
+        db.PostBookingSurveys.Add(item);
+        db.AuditLogs.Add(Audit(customerId, "PostBookingSurveySubmitted", "Booking", bookingId, $"Variant {request.Variant}"));
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) { return null; }
+        return MapSurvey(item);
+    }
+
     public async Task<IReadOnlyCollection<ProductFeedbackDto>> ProductFeedbackAsync(string? status, CancellationToken ct)
     {
         var query = db.ProductFeedback.AsNoTracking().AsQueryable();
@@ -205,8 +257,12 @@ internal sealed class OperationsService(GlowBookDbContext db) : IOperationsServi
         var reporterIds = items.Where(x => !x.IsAnonymous && x.ReporterUserId.HasValue).Select(x => x.ReporterUserId!.Value).Distinct().ToArray();
         var reporters = await db.Users.AsNoTracking().Where(x => reporterIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.DisplayName, ct);
+        var businessIds = items.Where(x => x.BusinessId.HasValue).Select(x => x.BusinessId!.Value).Distinct().ToArray();
+        var businesses = await db.Businesses.AsNoTracking().Where(x => businessIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.TradingName, ct);
         return items.Select(x => MapProductFeedback(x, !x.IsAnonymous && x.ReporterUserId.HasValue
-            ? reporters.GetValueOrDefault(x.ReporterUserId.Value) : null)).ToArray();
+            ? reporters.GetValueOrDefault(x.ReporterUserId.Value) : null,
+            x.BusinessId.HasValue ? businesses.GetValueOrDefault(x.BusinessId.Value) : null)).ToArray();
     }
 
     public async Task<bool> ReviewProductFeedbackAsync(Guid actorId, Guid id, ProductFeedbackDecisionRequest request, CancellationToken ct)
@@ -259,10 +315,11 @@ internal sealed class OperationsService(GlowBookDbContext db) : IOperationsServi
     private async Task<ProductFeedbackDto> MapProductFeedbackAsync(ProductFeedback item, CancellationToken ct)
     {
         var reporter = !item.IsAnonymous && item.ReporterUserId.HasValue ? await db.Users.Where(x => x.Id == item.ReporterUserId).Select(x => x.DisplayName).SingleOrDefaultAsync(ct) : null;
-        return MapProductFeedback(item, reporter);
+        var business = item.BusinessId.HasValue ? await db.Businesses.Where(x => x.Id == item.BusinessId).Select(x => x.TradingName).SingleOrDefaultAsync(ct) : null;
+        return MapProductFeedback(item, reporter, business);
     }
-    private static ProductFeedbackDto MapProductFeedback(ProductFeedback item, string? reporter) => new(item.Id, item.Kind, item.Category, item.Status,
-        item.IsAnonymous, item.Details, item.SearchTerm, item.City, item.MinimumPrice, item.MaximumPrice, reporter, item.AdminNote, item.CreatedAtUtc, item.UpdatedAtUtc);
+    private static ProductFeedbackDto MapProductFeedback(ProductFeedback item, string? reporter, string? business) => new(item.Id, item.Kind, item.Category, item.Status,
+        item.IsAnonymous, item.Details, item.SearchTerm, item.City, item.MinimumPrice, item.MaximumPrice, reporter, item.BusinessId, business, item.AdminNote, item.CreatedAtUtc, item.UpdatedAtUtc);
     private static string? Normalise(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private Task PurgeExpiredProductFeedbackAsync(CancellationToken ct)
     {
@@ -270,6 +327,34 @@ internal sealed class OperationsService(GlowBookDbContext db) : IOperationsServi
         return db.ProductFeedback.Where(x => x.Status == ProductFeedbackStatus.Closed && x.UpdatedAtUtc < cutoff)
             .ExecuteDeleteAsync(ct);
     }
+    private Task PurgeExpiredPostBookingSurveysAsync(CancellationToken ct)
+    {
+        var cutoff = DateTime.UtcNow.AddDays(-PostBookingSurveyRetentionDays);
+        return db.PostBookingSurveys.Where(x => x.CreatedAtUtc < cutoff).ExecuteDeleteAsync(ct);
+    }
+    private async Task<ProductFeedbackDto?> CreateProviderFeedbackAsync(Guid reporterId, ProductFeedbackKind kind,
+        ProviderFeedbackRequest request, ProductFeedbackCategory[] categories, CancellationToken ct)
+    {
+        if (!categories.Contains(request.Category)) return null;
+        var business = await db.Businesses.AsNoTracking().SingleOrDefaultAsync(x => x.OwnerUserId == reporterId, ct);
+        if (business is null) return null;
+        await PurgeExpiredProductFeedbackAsync(ct);
+        var now = DateTime.UtcNow;
+        var item = new ProductFeedback
+        {
+            Id = Guid.NewGuid(), ReporterUserId = reporterId, BusinessId = business.Id, Kind = kind,
+            Category = request.Category, Details = request.Details.Trim(), CreatedAtUtc = now, UpdatedAtUtc = now
+        };
+        db.ProductFeedback.Add(item);
+        db.AuditLogs.Add(Audit(reporterId, kind == ProductFeedbackKind.ProviderTrend ? "ProviderTrendSubmitted" : "ProviderSuggestionSubmitted",
+            "ProductFeedback", item.Id, item.Category.ToString()));
+        await db.SaveChangesAsync(ct);
+        return await MapProductFeedbackAsync(item, ct);
+    }
+    private static int SurveyVariant(Guid bookingId) => bookingId.ToByteArray()[0] % 2 + 1;
+    private static PostBookingSurveyDto MapSurvey(PostBookingSurvey item) => new(item.BookingId, item.Variant, true,
+        item.DiscoverySource, item.PriceExperience, item.ProviderChoiceReason, item.BookingHesitation,
+        item.NextDesiredService, item.CreatedAtUtc);
     private static AuditLog Audit(Guid actorId, string action, string subjectType, Guid subjectId, string? details) =>
         new() { Id = Guid.NewGuid(), ActorUserId = actorId, Action = action, SubjectType = subjectType, SubjectId = subjectId, Details = details, OccurredAtUtc = DateTime.UtcNow };
 }

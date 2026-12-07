@@ -102,16 +102,29 @@ public sealed class ExperienceEvent
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ProductFeedbackKind>))]
-public enum ProductFeedbackKind { Suggestion, SearchGap }
+public enum ProductFeedbackKind { Suggestion, SearchGap, ProviderSuggestion, ProviderTrend }
 [JsonConverter(typeof(JsonStringEnumConverter<ProductFeedbackCategory>))]
-public enum ProductFeedbackCategory { Feature, Service, Provider, BookingFriction, Style, Specialist, PriceRange, Location, HomeService, Availability, Other }
+public enum ProductFeedbackCategory
+{
+    Feature, Service, Provider, BookingFriction, Style, Specialist, PriceRange, Location, HomeService, Availability,
+    Calendar, Portfolio, Promotion, Staff, Reminder, Reporting, OfflineDemand, SeasonalChange, MissingService, PriceObjection, Other
+}
 [JsonConverter(typeof(JsonStringEnumConverter<ProductFeedbackStatus>))]
 public enum ProductFeedbackStatus { Received, Reviewing, Planned, Closed }
+[JsonConverter(typeof(JsonStringEnumConverter<SurveyDiscoverySource>))]
+public enum SurveyDiscoverySource { GlowSearch, Google, SocialMedia, FriendOrFamily, ReturningCustomer, Other }
+[JsonConverter(typeof(JsonStringEnumConverter<SurveyPriceExperience>))]
+public enum SurveyPriceExperience { AsExpected, LowerThanExpected, HigherThanExpected, NotSure }
+[JsonConverter(typeof(JsonStringEnumConverter<SurveyProviderChoiceReason>))]
+public enum SurveyProviderChoiceReason { StyleOrPortfolio, Availability, Price, ReviewsOrTrust, Location, ReturningProvider, Other }
+[JsonConverter(typeof(JsonStringEnumConverter<SurveyBookingHesitation>))]
+public enum SurveyBookingHesitation { None, Price, Availability, Trust, Policies, Other }
 
 public sealed class ProductFeedback
 {
     public Guid Id { get; set; }
     public Guid? ReporterUserId { get; set; }
+    public Guid? BusinessId { get; set; }
     public ProductFeedbackKind Kind { get; set; }
     public ProductFeedbackCategory Category { get; set; }
     public ProductFeedbackStatus Status { get; set; } = ProductFeedbackStatus.Received;
@@ -124,4 +137,18 @@ public sealed class ProductFeedback
     public string? AdminNote { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
+}
+
+public sealed class PostBookingSurvey
+{
+    public Guid Id { get; set; }
+    public Guid BookingId { get; set; }
+    public Guid CustomerUserId { get; set; }
+    public int Variant { get; set; }
+    public SurveyDiscoverySource? DiscoverySource { get; set; }
+    public SurveyPriceExperience? PriceExperience { get; set; }
+    public SurveyProviderChoiceReason? ProviderChoiceReason { get; set; }
+    public SurveyBookingHesitation? BookingHesitation { get; set; }
+    public string? NextDesiredService { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
 }

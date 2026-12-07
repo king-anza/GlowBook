@@ -83,6 +83,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/professional/insights.page').then((m) => m.InsightsPage),
   },
   {
+    path: 'professional/feedback',
+    loadComponent: () => import('./features/professional/feedback.page').then((m) => m.ProfessionalFeedbackPage),
+  },
+  {
     path: 'professional/bookings',
     loadComponent: () =>
       import('./features/professional/professional-bookings.page').then((m) => m.ProfessionalBookingsPage),

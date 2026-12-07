@@ -1,0 +1,51 @@
+<ion-header
+  ><ion-toolbar><ion-title>Studio feedback</ion-title></ion-toolbar></ion-header
+>
+<ion-content>
+  <main class="page-shell page-shell--narrow professional-page">
+    <app-professional-nav />
+    <section class="page-heading">
+      <p class="eyebrow">Professional voice</p>
+      <h1>Help shape tools for real studio work.</h1>
+      <p>
+        Request a studio tool or share demand you hear from customers offline. Your studio and display name are visible
+        only in the internal product review queue.
+      </p>
+    </section>
+    <div class="chip-row" aria-label="Professional feedback type">
+      <ion-button [fill]="kind() === 'Suggestion' ? 'solid' : 'outline'" (click)="setKind('Suggestion')"
+        >Request a tool</ion-button
+      >
+      <ion-button [fill]="kind() === 'Trend' ? 'solid' : 'outline'" (click)="setKind('Trend')"
+        >Report a demand trend</ion-button
+      >
+    </div>
+    <form class="surface-card" [formGroup]="form" (ngSubmit)="submit()" appFormBehavior>
+      <h2>{{ kind() === 'Suggestion' ? 'What would help your studio?' : 'What are customers asking for?' }}</h2>
+      <ion-list lines="none" class="form-grid">
+        <ion-item class="field">
+          <ion-select label="Category" labelPlacement="stacked" formControlName="category">
+            @for (category of (kind() === 'Suggestion' ? suggestionCategories : trendCategories); track category) {
+            <ion-select-option [value]="category">{{ categoryLabel(category) }}</ion-select-option>
+            }
+          </ion-select>
+        </ion-item>
+        <ion-item class="field">
+          <ion-textarea
+            label="Details"
+            labelPlacement="stacked"
+            autoGrow="true"
+            maxlength="1500"
+            formControlName="details"
+          />
+        </ion-item>
+      </ion-list>
+      <p class="section-copy">Do not include customer names, contact details, health information or payment data.</p>
+      <ion-button expand="block" type="submit" [disabled]="busy()"
+        >{{ busy() ? 'Sending…' : 'Send to Glow' }}</ion-button
+      >
+    </form>
+    @if (message()) { <app-feedback-banner tone="success" [message]="message()!" /> } @if (error()) {
+    <app-feedback-banner tone="error" [message]="error()!" /> }
+  </main>
+</ion-content>

@@ -41,6 +41,7 @@ describe('BookingsPage', () => {
     http.expectOne(`${environment.apiUrl}/api/v1/bookings`).flush([booking]);
     http.expectOne(`${environment.apiUrl}/api/v1/bookings/waitlist`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/reviews`).flush([]);
+    http.expectOne(`${environment.apiUrl}/api/v1/bookings/surveys`).flush([]);
     expect(page.loading()).toBe(false);
 
     await page.cancel(booking);
@@ -53,7 +54,55 @@ describe('BookingsPage', () => {
     http.expectOne(`${environment.apiUrl}/api/v1/bookings`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/bookings/waitlist`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/reviews`).flush([]);
+    http.expectOne(`${environment.apiUrl}/api/v1/bookings/surveys`).flush([]);
     expect(page.bookings()).toEqual([]);
+    http.verify();
+  });
+
+  it('submits the assigned three-question post-booking survey', async () => {
+    await TestBed.configureTestingModule({
+      imports: [BookingsPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ConfirmationService, useValue: { confirm: vi.fn() } },
+      ],
+    }).compileComponents();
+    const http = TestBed.inject(HttpTestingController);
+    const page = TestBed.createComponent(BookingsPage).componentInstance;
+    http.expectOne(`${environment.apiUrl}/api/v1/bookings`).flush([]);
+    http.expectOne(`${environment.apiUrl}/api/v1/bookings/waitlist`).flush([]);
+    http.expectOne(`${environment.apiUrl}/api/v1/reviews`).flush([]);
+    const survey = {
+      bookingId: 'booking-2',
+      variant: 2 as const,
+      submitted: false,
+      discoverySource: null,
+      priceExperience: null,
+      providerChoiceReason: null,
+      bookingHesitation: null,
+      nextDesiredService: null,
+      submittedAtUtc: null,
+    };
+    http.expectOne(`${environment.apiUrl}/api/v1/bookings/surveys`).flush([survey]);
+    page.surveyPriceExperiences[survey.bookingId] = 'AsExpected';
+    page.surveyHesitations[survey.bookingId] = 'None';
+    page.surveyNextServices[survey.bookingId] = '  Gel manicure  ';
+
+    page.submitSurvey(survey);
+
+    const request = http.expectOne(`${environment.apiUrl}/api/v1/bookings/booking-2/survey`);
+    expect(request.request.body).toEqual({
+      variant: 2,
+      discoverySource: null,
+      priceExperience: 'AsExpected',
+      providerChoiceReason: null,
+      bookingHesitation: 'None',
+      nextDesiredService: 'Gel manicure',
+    });
+    request.flush({ ...survey, submitted: true, submittedAtUtc: '2026-12-07T08:00:00Z' });
+    expect(page.surveyFor('booking-2')?.submitted).toBe(true);
     http.verify();
   });
 });

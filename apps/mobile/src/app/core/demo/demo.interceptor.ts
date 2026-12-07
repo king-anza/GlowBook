@@ -337,6 +337,14 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
     reviews = reviews.filter((item) => item['id'] !== path.split('/')[4]);
     return response(null, 204);
   }
+  if (path === '/api/v1/bookings/surveys' && method === 'GET') return response([]);
+  if (/^\/api\/v1\/bookings\/[^/]+\/survey$/.test(path) && method === 'POST')
+    return response({
+      bookingId: path.split('/')[4],
+      submitted: true,
+      submittedAtUtc: new Date().toISOString(),
+      ...(request.body as object),
+    });
   if (path === '/api/v1/feedback/suggestions' && method === 'POST')
     return response(
       { id: crypto.randomUUID(), kind: 'Suggestion', status: 'Received', ...(request.body as object) },
@@ -345,6 +353,16 @@ export const demoInterceptor: HttpInterceptorFn = (request, next) => {
   if (path === '/api/v1/feedback/search-gaps' && method === 'POST')
     return response(
       { id: crypto.randomUUID(), kind: 'SearchGap', status: 'Received', ...(request.body as object) },
+      202,
+    );
+  if (path === '/api/v1/professional/feedback/suggestions' && method === 'POST')
+    return response(
+      { id: crypto.randomUUID(), kind: 'ProviderSuggestion', status: 'Received', ...(request.body as object) },
+      202,
+    );
+  if (path === '/api/v1/professional/feedback/trends' && method === 'POST')
+    return response(
+      { id: crypto.randomUUID(), kind: 'ProviderTrend', status: 'Received', ...(request.body as object) },
       202,
     );
   if (path === '/api/v1/admin/product-feedback' && method === 'GET') return response([]);

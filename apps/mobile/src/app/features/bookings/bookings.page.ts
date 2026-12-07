@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { IonButton, IonContent, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
+import { IonButton, IonContent, IonInput, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
 
 import { environment } from '../../../environments/environment';
 import { NetworkStatusService } from '../../core/network/network-status.service';
@@ -62,6 +62,17 @@ interface ReviewBreakdown {
   communication: number | null;
   photoAccuracy: number | null;
 }
+interface PostBookingSurvey {
+  bookingId: string;
+  variant: 1 | 2;
+  submitted: boolean;
+  discoverySource: string | null;
+  priceExperience: string | null;
+  providerChoiceReason: string | null;
+  bookingHesitation: string | null;
+  nextDesiredService: string | null;
+  submittedAtUtc: string | null;
+}
 type ReviewDimension = keyof ReviewBreakdown;
 
 @Component({
@@ -73,6 +84,7 @@ type ReviewDimension = keyof ReviewBreakdown;
     RouterLink,
     IonContent,
     IonButton,
+    IonInput,
     IonSelect,
     IonSelectOption,
     IonTextarea,
@@ -90,6 +102,7 @@ export class BookingsPage {
   readonly waitlist = signal<WaitlistEntry[]>([]);
   readonly loading = signal(true);
   readonly reviews = signal<Review[]>([]);
+  readonly surveys = signal<PostBookingSurvey[]>([]);
   readonly message = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly busyId = signal<string | null>(null);
@@ -97,6 +110,11 @@ export class BookingsPage {
   readonly reviewComments: Partial<Record<string, string>> = {};
   readonly reviewDimensionRatings: Record<string, Partial<ReviewBreakdown>> = {};
   readonly reviewRecommendations: Record<string, boolean | null> = {};
+  readonly surveyDiscoverySources: Partial<Record<string, string>> = {};
+  readonly surveyPriceExperiences: Partial<Record<string, string>> = {};
+  readonly surveyProviderReasons: Partial<Record<string, string>> = {};
+  readonly surveyHesitations: Partial<Record<string, string>> = {};
+  readonly surveyNextServices: Partial<Record<string, string>> = {};
   readonly reviewDimensions: { key: ReviewDimension; label: string; optional?: boolean }[] = [
     { key: 'result', label: 'Result' },
     { key: 'professionalism', label: 'Professionalism' },
@@ -226,6 +244,7 @@ export class BookingsPage {
       error: () => undefined,
     });
     this.loadReviews();
+    this.loadSurveys();
   }
   cancelWaitlist(item: WaitlistEntry): void {
     if (!this.startAction(item.id)) return;
@@ -273,6 +292,45 @@ export class BookingsPage {
   setReviewDimension(id: string, dimension: ReviewDimension, value: number | null): void {
     this.reviewDimensionRatings[id] = { ...this.reviewDimensionRatings[id], [dimension]: value };
   }
+  surveyFor(bookingId: string): PostBookingSurvey | undefined {
+    return this.surveys().find((item) => item.bookingId === bookingId);
+  }
+  submitSurvey(survey: PostBookingSurvey): void {
+    const actionId = `survey-${survey.bookingId}`;
+    if (!this.startAction(actionId)) return;
+    const body = {
+      variant: survey.variant,
+      discoverySource: survey.variant === 1 ? this.surveyDiscoverySources[survey.bookingId] || null : null,
+      priceExperience: survey.variant === 2 ? this.surveyPriceExperiences[survey.bookingId] || null : null,
+      providerChoiceReason: survey.variant === 1 ? this.surveyProviderReasons[survey.bookingId] || null : null,
+      bookingHesitation: survey.variant === 2 ? this.surveyHesitations[survey.bookingId] || null : null,
+      nextDesiredService: this.surveyNextServices[survey.bookingId]?.trim() || null,
+    };
+    if (
+      !body.nextDesiredService ||
+      (survey.variant === 1 && (!body.discoverySource || !body.providerChoiceReason)) ||
+      (survey.variant === 2 && (!body.priceExperience || !body.bookingHesitation))
+    ) {
+      this.busyId.set(null);
+      this.error.set('Answer all three short survey questions before sending.');
+      return;
+    }
+    this.http
+      .post<PostBookingSurvey>(`${environment.apiUrl}/api/v1/bookings/${survey.bookingId}/survey`, body)
+      .subscribe({
+        next: (submitted) => {
+          this.surveys.update((items) =>
+            items.map((item) => (item.bookingId === submitted.bookingId ? submitted : item)),
+          );
+          this.busyId.set(null);
+          this.message.set('Thank you. Your short survey was recorded.');
+        },
+        error: () => {
+          this.busyId.set(null);
+          this.error.set('The survey could not be sent. Your answers are preserved.');
+        },
+      });
+  }
   private reviewBreakdownRequest(id: string, existing?: ReviewBreakdown): Record<string, number | null> {
     const value = (key: ReviewDimension) => this.reviewDimensionValue(id, key, existing);
     return {
@@ -293,6 +351,12 @@ export class BookingsPage {
         this.reviewComments[item.id] = item.comment ?? '';
         this.reviewRecommendations[item.id] = item.wouldBookAgain ?? null;
       }
+    });
+  }
+  private loadSurveys(): void {
+    this.http.get<PostBookingSurvey[]>(`${environment.apiUrl}/api/v1/bookings/surveys`).subscribe({
+      next: (items) => this.surveys.set(items),
+      error: () => undefined,
     });
   }
   private startAction(id: string): boolean {

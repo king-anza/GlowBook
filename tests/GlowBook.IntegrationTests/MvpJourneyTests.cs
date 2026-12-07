@@ -283,8 +283,32 @@ public sealed class MvpJourneyTests
         Assert.NotNull(insights);
         Assert.False(insights.CustomerPrivacyThresholdMet);
         Assert.Null(insights.RepeatCustomerCount);
+        var providerSuggestion = await PostAsync<ProductFeedbackDto>(client, "/api/v1/professional/feedback/suggestions", new
+        {
+            category = "Calendar", details = "Please add a reusable setup buffer for complex colour appointments."
+        });
+        Assert.Equal(ProductFeedbackKind.ProviderSuggestion, providerSuggestion.Kind);
+        Assert.Equal(business.Id, providerSuggestion.BusinessId);
+        var providerTrend = await PostAsync<ProductFeedbackDto>(client, "/api/v1/professional/feedback/trends", new
+        {
+            category = "SeasonalChange", details = "Graduation makeup enquiries are starting earlier than they did last year."
+        });
+        Assert.Equal(ProductFeedbackKind.ProviderTrend, providerTrend.Kind);
 
         Authorize(client, customerToken);
+        var surveys = await client.GetFromJsonAsync<List<PostBookingSurveyDto>>("/api/v1/bookings/surveys");
+        var surveyInvitation = Assert.Single(surveys!, x => x.BookingId == first.Id);
+        Assert.False(surveyInvitation.Submitted);
+        var survey = await PostAsync<PostBookingSurveyDto>(client, $"/api/v1/bookings/{first.Id}/survey", new
+        {
+            variant = surveyInvitation.Variant,
+            discoverySource = surveyInvitation.Variant == 1 ? "Google" : null,
+            priceExperience = surveyInvitation.Variant == 2 ? "AsExpected" : null,
+            providerChoiceReason = surveyInvitation.Variant == 1 ? "StyleOrPortfolio" : null,
+            bookingHesitation = surveyInvitation.Variant == 2 ? "None" : null,
+            nextDesiredService = "Gel manicure"
+        });
+        Assert.True(survey.Submitted);
         var review = await PostAsync<ReviewDto>(client, $"/api/v1/bookings/{first.Id}/review", new
         {
             rating = 5, comment = "Excellent service", resultRating = 5, professionalismRating = 5,
@@ -310,6 +334,8 @@ public sealed class MvpJourneyTests
         var productFeedback = await client.GetFromJsonAsync<List<ProductFeedbackDto>>("/api/v1/admin/product-feedback");
         Assert.Contains(productFeedback!, x => x.Id == suggestion.Id && x.ReporterDisplayName == "Customer");
         Assert.Contains(productFeedback!, x => x.Id == searchGap.Id && x.ReporterDisplayName is null);
+        Assert.Contains(productFeedback!, x => x.Id == providerSuggestion.Id && x.BusinessName == business.TradingName);
+        Assert.Contains(productFeedback!, x => x.Id == providerTrend.Id && x.BusinessName == business.TradingName);
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/product-feedback/{suggestion.Id}/decision", new { status = "Reviewing", note = "Assess this pattern with preparation-related support contacts." }));
         var moderationReviews = await client.GetFromJsonAsync<List<AdminReviewDto>>("/api/v1/admin/reviews");
         Assert.Contains(moderationReviews!, x => x.Id == review.Id && x.Status == "Active");
