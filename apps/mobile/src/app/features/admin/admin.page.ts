@@ -17,6 +17,7 @@ import {
 
 import { environment } from '../../../environments/environment';
 import { ConfirmationService } from '../../core/ui/confirmation.service';
+import { PortfolioImageDirective } from '../../core/ui/portfolio-image.directive';
 
 interface Business {
   id: string;
@@ -198,6 +199,7 @@ interface InsightBacklogItem {
   templateUrl: './admin.page.html',
   styleUrls: ['./admin.page.scss'],
   imports: [
+    PortfolioImageDirective,
     DatePipe,
     FormsModule,
     IonHeader,

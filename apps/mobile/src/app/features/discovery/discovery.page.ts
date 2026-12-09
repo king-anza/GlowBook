@@ -22,6 +22,7 @@ import { ExperienceAnalyticsService } from '../../core/analytics/experience-anal
 import { AuthService } from '../../core/auth/auth.service';
 import { EmptyStateComponent } from '../../core/ui/empty-state.component';
 import { FeedbackBannerComponent } from '../../core/ui/feedback-banner.component';
+import { publicPortfolioImageUrl } from '../../core/ui/portfolio-image.directive';
 
 interface BusinessSummary {
   id: string;
@@ -336,7 +337,9 @@ export class DiscoveryPage implements OnDestroy {
   }
 
   cardImageFor(business: BusinessSummary): string {
-    return business.coverImageUrl || `assets/glowbook/${this.imageFor(business)}.webp`;
+    return business.coverImageUrl
+      ? publicPortfolioImageUrl(business.coverImageUrl)
+      : `assets/glowbook/${this.imageFor(business)}.webp`;
   }
 
   hasCustomCover(business: BusinessSummary): boolean {

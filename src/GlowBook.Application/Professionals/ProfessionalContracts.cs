@@ -3,13 +3,21 @@ using GlowBook.Domain.Professionals;
 
 namespace GlowBook.Application.Professionals;
 
-public sealed record LocationRequest([property: Required, MaxLength(150)] string AddressLine1, string? AddressLine2, [property: Required, MaxLength(100)] string Suburb, [property: Required, MaxLength(100)] string City, [property: Required, RegularExpression("^(Eastern Cape|Free State|Gauteng|KwaZulu-Natal|Limpopo|Mpumalanga|North West|Northern Cape|Western Cape)$")] string Province, [property: Required, RegularExpression("^[0-9]{4}$")] string PostalCode, [property: Range(-90, 90)] double? Latitude = null, [property: Range(-180, 180)] double? Longitude = null);
-public sealed record BusinessRequest([property: Required, MaxLength(150)] string TradingName, [property: MaxLength(2000)] string Description, [property: MaxLength(2000)] string CancellationPolicy, [property: EmailAddress] string? PublicEmail, [property: Phone] string? PublicPhone, [property: Required] LocationRequest Location, Guid? ConcurrencyToken);
+public sealed record LocationRequest([property: MaxLength(150)] string AddressLine1, [property: MaxLength(150)] string? AddressLine2, [property: MaxLength(100)] string Suburb, [property: MaxLength(100)] string City, [property: RegularExpression("^(Eastern Cape|Free State|Gauteng|KwaZulu-Natal|Limpopo|Mpumalanga|North West|Northern Cape|Western Cape)$", ErrorMessage = "Choose a South African province.")] string Province, [property: RegularExpression("^[0-9]{4}$", ErrorMessage = "Enter a four-digit postal code.")] string PostalCode, [property: Range(-90, 90)] double? Latitude = null, [property: Range(-180, 180)] double? Longitude = null);
+public sealed record BusinessRequest([property: MaxLength(150)] string TradingName, [property: MaxLength(2000)] string Description, [property: MaxLength(2000)] string CancellationPolicy, [property: EmailAddress, MaxLength(256)] string? PublicEmail, [property: Phone, MaxLength(30)] string? PublicPhone, [property: Required] LocationRequest Location, Guid? ConcurrencyToken);
 public sealed record StaffRequest([property: Required, MaxLength(100)] string DisplayName, [property: MaxLength(1000)] string Biography, [property: MaxLength(100)] string? WorkspaceName = null, bool AcceptingBookings = true);
 public sealed record ReviewRequest([property: MaxLength(1000)] string? Reason);
 public sealed record BusinessDto(Guid Id, string TradingName, string Description, string CancellationPolicy, string? PublicEmail, string? PublicPhone, bool IsDemo, BusinessApprovalStatus Status, string? ReviewReason, Guid ConcurrencyToken, LocationRequest Location, IReadOnlyCollection<StaffDto> Staff);
 public sealed record StaffDto(Guid Id, string DisplayName, string Biography, string? WorkspaceName, bool IsActive, bool AcceptingBookings);
-public sealed record PortfolioImageRequest([property: Required, Url, RegularExpression("^https://.*", ErrorMessage = "Image URL must use HTTPS.")] string ImageUrl, [property: Required, MaxLength(200)] string AltText, [property: Range(0, 9)] int DisplayOrder, [property: Range(typeof(bool), "true", "true", ErrorMessage = "Confirm that everyone shown consented to publication.")] bool ConsentConfirmed, Guid? StaffMemberId = null, [property: MaxLength(8)] string[]? Tags = null);
+public sealed record PortfolioImageRequest([property: Required, MaxLength(2048), Url, RegularExpression("^https://.*", ErrorMessage = "Image URL must use HTTPS.")] string ImageUrl, [property: Required, MaxLength(200)] string AltText, [property: Range(0, 9)] int DisplayOrder, [property: Range(typeof(bool), "true", "true", ErrorMessage = "Confirm that everyone shown consented to publication.")] bool ConsentConfirmed, Guid? StaffMemberId = null, [property: MaxLength(8)] string[]? Tags = null);
+public sealed record PortfolioImageUploadRequest(
+    [property: Required, MinLength(12), MaxLength(5 * 1024 * 1024)] byte[] Content,
+    [property: Required, MaxLength(200)] string AltText,
+    [property: Range(0, 9)] int DisplayOrder,
+    [property: Range(typeof(bool), "true", "true", ErrorMessage = "Confirm that everyone shown consented to publication.")] bool ConsentConfirmed,
+    Guid? StaffMemberId,
+    [property: MaxLength(8)] string[]? Tags);
+public sealed record PortfolioImageFileDto(byte[] Content, string ContentType);
 public sealed record PortfolioImageDto(Guid Id, string ImageUrl, string AltText, int DisplayOrder, PortfolioImageStatus Status, bool ConsentConfirmed, Guid? StaffMemberId = null, IReadOnlyCollection<string>? Tags = null);
 public sealed record AdminPortfolioImageDto(Guid Id, string BusinessName, string ImageUrl, string AltText, PortfolioImageStatus Status, bool ConsentConfirmed, DateTime CreatedAtUtc);
 public sealed record ProfessionalOnboardingDto(
@@ -68,6 +76,8 @@ public interface IProfessionalService
     Task<IReadOnlyCollection<BusinessDto>> ManagedAsync(CancellationToken ct);
     Task<bool> ReviewAsync(Guid actorId, Guid businessId, BusinessApprovalStatus status, string? reason, CancellationToken ct);
     Task<bool> SetDemoAsync(Guid actorId, Guid businessId, bool isDemo, CancellationToken ct);
+    Task<PortfolioImageDto?> UploadPortfolioImageAsync(Guid ownerId, PortfolioImageUploadRequest request, string contentType, CancellationToken ct);
+    Task<PortfolioImageFileDto?> GetPortfolioImageFileAsync(Guid imageId, Guid? viewerId, bool isAdmin, CancellationToken ct);
     Task<PortfolioImageDto?> AddPortfolioImageAsync(Guid ownerId, PortfolioImageRequest request, CancellationToken ct);
     Task<IReadOnlyCollection<PortfolioImageDto>> PortfolioImagesAsync(Guid ownerId, CancellationToken ct);
     Task<bool> DeletePortfolioImageAsync(Guid ownerId, Guid imageId, CancellationToken ct);

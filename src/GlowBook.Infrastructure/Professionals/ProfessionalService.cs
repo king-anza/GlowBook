@@ -24,16 +24,8 @@ internal sealed class ProfessionalService(GlowBookDbContext db) : IProfessionalS
             return new(accountVerified, false, false, false, false, false, false, false, false, "NotStarted", null);
 
         var location = business.Locations.SingleOrDefault(x => x.IsPrimary && x.IsActive);
-        var businessComplete = !string.IsNullOrWhiteSpace(business.TradingName)
-            && !string.IsNullOrWhiteSpace(business.Description)
-            && !string.IsNullOrWhiteSpace(business.CancellationPolicy)
-            && (!string.IsNullOrWhiteSpace(business.PublicEmail) || !string.IsNullOrWhiteSpace(business.PublicPhone));
-        var locationComplete = location is not null
-            && !string.IsNullOrWhiteSpace(location.AddressLine1)
-            && !string.IsNullOrWhiteSpace(location.Suburb)
-            && !string.IsNullOrWhiteSpace(location.City)
-            && !string.IsNullOrWhiteSpace(location.Province)
-            && !string.IsNullOrWhiteSpace(location.PostalCode);
+        var businessComplete = HasBusinessDetails(business);
+        var locationComplete = HasLocationDetails(location);
         var portfolioComplete = await db.PortfolioImages.AnyAsync(x => x.BusinessId == business.Id && x.Status == PortfolioImageStatus.Active && x.ConsentConfirmedAtUtc != null, ct);
         var activeStaffIds = business.Staff.Where(x => x.IsActive && x.AcceptingBookings).Select(x => x.Id).ToArray();
         var staffComplete = activeStaffIds.Length > 0;
@@ -156,19 +148,44 @@ internal sealed class ProfessionalService(GlowBookDbContext db) : IProfessionalS
 
     public async Task<BusinessDto> SaveAsync(Guid ownerId, string ownerName, BusinessRequest request, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({ownerId.ToString()}))", ct);
         var business = await Query().SingleOrDefaultAsync(x => x.OwnerUserId == ownerId, ct);
         if (business is null)
         {
             business = new Business { Id = Guid.NewGuid(), OwnerUserId = ownerId, CreatedAtUtc = DateTime.UtcNow };
             business.Locations.Add(new BusinessLocation { Id = Guid.NewGuid() });
-            business.Staff.Add(new StaffMember { Id = Guid.NewGuid(), LinkedUserId = ownerId, DisplayName = ownerName, CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow });
+            business.Staff.Add(new StaffMember { Id = Guid.NewGuid(), LinkedUserId = ownerId, DisplayName = ownerName.Length <= 100 ? ownerName : "Owner", CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow });
             db.Businesses.Add(business);
         }
         else if (request.ConcurrencyToken != business.ConcurrencyToken) throw new DbUpdateConcurrencyException("The profile was changed by another request.");
-        business.TradingName = request.TradingName.Trim(); business.Description = request.Description?.Trim() ?? string.Empty; business.CancellationPolicy = request.CancellationPolicy?.Trim() ?? string.Empty; business.PublicEmail = request.PublicEmail?.Trim(); business.PublicPhone = request.PublicPhone?.Trim(); business.UpdatedAtUtc = DateTime.UtcNow; business.ConcurrencyToken = Guid.NewGuid();
-        var location = business.Locations.Single(x => x.IsPrimary); location.AddressLine1 = request.Location.AddressLine1.Trim(); location.AddressLine2 = request.Location.AddressLine2?.Trim(); location.Suburb = request.Location.Suburb.Trim(); location.City = request.Location.City.Trim(); location.Province = request.Location.Province.Trim(); location.PostalCode = request.Location.PostalCode.Trim(); location.Latitude = request.Location.Latitude; location.Longitude = request.Location.Longitude;
-        if (business.ApprovalStatus == BusinessApprovalStatus.Approved) business.ApprovalStatus = BusinessApprovalStatus.PendingReview;
-        await db.SaveChangesAsync(ct); return Map(business)!;
+        business.TradingName = request.TradingName?.Trim() ?? string.Empty;
+        business.Description = request.Description?.Trim() ?? string.Empty;
+        business.CancellationPolicy = request.CancellationPolicy?.Trim() ?? string.Empty;
+        business.PublicEmail = request.PublicEmail?.Trim();
+        business.PublicPhone = request.PublicPhone?.Trim();
+        business.UpdatedAtUtc = DateTime.UtcNow;
+        business.ConcurrencyToken = Guid.NewGuid();
+
+        var location = business.Locations.Single(x => x.IsPrimary);
+        location.AddressLine1 = request.Location.AddressLine1?.Trim() ?? string.Empty;
+        location.AddressLine2 = request.Location.AddressLine2?.Trim();
+        location.Suburb = request.Location.Suburb?.Trim() ?? string.Empty;
+        location.City = request.Location.City?.Trim() ?? string.Empty;
+        location.Province = request.Location.Province?.Trim() ?? string.Empty;
+        location.PostalCode = request.Location.PostalCode?.Trim() ?? string.Empty;
+        location.Latitude = request.Location.Latitude;
+        location.Longitude = request.Location.Longitude;
+
+        if (business.ApprovalStatus is BusinessApprovalStatus.Approved or BusinessApprovalStatus.PendingReview)
+        {
+            var complete = HasBusinessDetails(business) && HasLocationDetails(location);
+            business.ApprovalStatus = complete ? BusinessApprovalStatus.PendingReview : BusinessApprovalStatus.Draft;
+            if (!complete) business.SubmittedAtUtc = null;
+        }
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Map(business)!;
     }
 
     public async Task<bool> SubmitAsync(Guid ownerId, CancellationToken ct)
@@ -212,12 +229,82 @@ internal sealed class ProfessionalService(GlowBookDbContext db) : IProfessionalS
     public async Task<IReadOnlyCollection<BusinessDto>> ManagedAsync(CancellationToken ct) => (await Query().OrderBy(x => x.TradingName).Take(200).ToListAsync(ct)).Select(x => Map(x)!).ToArray();
     public async Task<bool> ReviewAsync(Guid actorId, Guid id, BusinessApprovalStatus status, string? reason, CancellationToken ct) { var b = await db.Businesses.FindAsync([id], ct); if (b is null) return false; b.ApprovalStatus = status; b.ReviewReason = status == BusinessApprovalStatus.Approved ? null : reason; b.ApprovedAtUtc = status == BusinessApprovalStatus.Approved ? DateTime.UtcNow : null; b.UpdatedAtUtc = DateTime.UtcNow; db.AuditLogs.Add(Audit(actorId, $"Business{status}", id, reason)); db.Notifications.Add(new Notification { Id = Guid.NewGuid(), RecipientUserId = b.OwnerUserId, EventType = $"Account{status}", Title = $"Studio {status.ToString().ToLowerInvariant()}", Message = status == BusinessApprovalStatus.Approved ? "Your studio was approved and can now appear in discovery." : $"Your studio review status changed to {status}.{(string.IsNullOrWhiteSpace(reason) ? string.Empty : $" {reason}")}", ActionUrl = "/professional/onboarding", SubjectType = "Business", SubjectId = b.Id, CreatedAtUtc = DateTime.UtcNow }); await db.SaveChangesAsync(ct); return true; }
     public async Task<bool> SetDemoAsync(Guid actorId, Guid id, bool isDemo, CancellationToken ct) { var b = await db.Businesses.FindAsync([id], ct); if (b is null) return false; b.IsDemo = isDemo; b.UpdatedAtUtc = DateTime.UtcNow; db.AuditLogs.Add(Audit(actorId, isDemo ? "BusinessMarkedDemo" : "BusinessMarkedReal", id, null)); await db.SaveChangesAsync(ct); return true; }
-    public async Task<PortfolioImageDto?> AddPortfolioImageAsync(Guid ownerId, PortfolioImageRequest request, CancellationToken ct) { var businessId = await db.Businesses.Where(x => x.OwnerUserId == ownerId).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct); if (businessId is null || !request.ConsentConfirmed || (request.StaffMemberId.HasValue && !await db.StaffMembers.AnyAsync(x => x.Id == request.StaffMemberId && x.BusinessId == businessId, ct))) return null; await using var transaction = await db.Database.BeginTransactionAsync(ct); await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({businessId.Value.ToString()}))", ct); if (await db.PortfolioImages.CountAsync(x => x.BusinessId == businessId, ct) >= 10 || await db.PortfolioImages.AnyAsync(x => x.BusinessId == businessId && x.DisplayOrder == request.DisplayOrder, ct)) return null; var tags = (request.Tags ?? []).Select(x => x.Trim()).Where(x => x.Length is > 0 and <= 40).Distinct(StringComparer.OrdinalIgnoreCase).Take(8).ToArray(); var image = new PortfolioImage { Id = Guid.NewGuid(), BusinessId = businessId.Value, ImageUrl = request.ImageUrl.Trim(), AltText = request.AltText.Trim(), StaffMemberId = request.StaffMemberId, Tags = tags, DisplayOrder = request.DisplayOrder, ConsentConfirmedAtUtc = DateTime.UtcNow, CreatedAtUtc = DateTime.UtcNow }; db.PortfolioImages.Add(image); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return new(image.Id, image.ImageUrl, image.AltText, image.DisplayOrder, image.Status, true, image.StaffMemberId, tags); }
+    public Task<PortfolioImageDto?> AddPortfolioImageAsync(Guid ownerId, PortfolioImageRequest request, CancellationToken ct)
+        => SavePortfolioImageAsync(ownerId, request, null, ct);
+
+    public Task<PortfolioImageDto?> UploadPortfolioImageAsync(Guid ownerId, PortfolioImageUploadRequest request, string contentType, CancellationToken ct)
+    {
+        var file = new PortfolioImageFile { Content = request.Content, ContentType = contentType };
+        var metadata = new PortfolioImageRequest(string.Empty, request.AltText, request.DisplayOrder,
+            request.ConsentConfirmed, request.StaffMemberId, request.Tags);
+        return SavePortfolioImageAsync(ownerId, metadata, file, ct);
+    }
+
+    public Task<PortfolioImageFileDto?> GetPortfolioImageFileAsync(Guid imageId, Guid? viewerId, bool isAdmin, CancellationToken ct)
+        => db.PortfolioImageFiles.AsNoTracking()
+            .Where(x => x.PortfolioImageId == imageId && (isAdmin || x.Image.Business.OwnerUserId == viewerId ||
+                (x.Image.Business.ApprovalStatus == BusinessApprovalStatus.Approved &&
+                    x.Image.Status == PortfolioImageStatus.Active && x.Image.ConsentConfirmedAtUtc != null)))
+            .Select(x => new PortfolioImageFileDto(x.Content, x.ContentType))
+            .SingleOrDefaultAsync(ct);
+
+    private async Task<PortfolioImageDto?> SavePortfolioImageAsync(Guid ownerId, PortfolioImageRequest request, PortfolioImageFile? file, CancellationToken ct)
+    {
+        var businessId = await db.Businesses.Where(x => x.OwnerUserId == ownerId).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
+        if (businessId is null || !request.ConsentConfirmed ||
+            (request.StaffMemberId.HasValue && !await db.StaffMembers.AnyAsync(x => x.Id == request.StaffMemberId && x.BusinessId == businessId, ct)))
+            return null;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({businessId.Value.ToString()}))", ct);
+        if (await db.PortfolioImages.CountAsync(x => x.BusinessId == businessId, ct) >= 10 ||
+            await db.PortfolioImages.AnyAsync(x => x.BusinessId == businessId && x.DisplayOrder == request.DisplayOrder, ct))
+            return null;
+
+        var tags = (request.Tags ?? []).Select(x => x?.Trim()).OfType<string>().Where(x => x.Length is > 0 and <= 40)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(8).ToArray();
+        var id = Guid.NewGuid();
+        var image = new PortfolioImage
+        {
+            Id = id,
+            BusinessId = businessId.Value,
+            ImageUrl = file is null ? request.ImageUrl.Trim() : $"/api/v1/portfolio-images/{id}/file",
+            AltText = request.AltText.Trim(),
+            StaffMemberId = request.StaffMemberId,
+            Tags = tags,
+            DisplayOrder = request.DisplayOrder,
+            ConsentConfirmedAtUtc = DateTime.UtcNow,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        db.PortfolioImages.Add(image);
+        if (file is not null)
+        {
+            file.Image = image;
+            db.PortfolioImageFiles.Add(file);
+        }
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new(image.Id, image.ImageUrl, image.AltText, image.DisplayOrder, image.Status, true, image.StaffMemberId, tags);
+    }
     public async Task<IReadOnlyCollection<PortfolioImageDto>> PortfolioImagesAsync(Guid ownerId, CancellationToken ct) => await db.PortfolioImages.AsNoTracking().Where(x => x.Business.OwnerUserId == ownerId).OrderBy(x => x.DisplayOrder).Select(x => new PortfolioImageDto(x.Id, x.ImageUrl, x.AltText, x.DisplayOrder, x.Status, x.ConsentConfirmedAtUtc != null, x.StaffMemberId, x.Tags)).ToListAsync(ct);
     public async Task<bool> DeletePortfolioImageAsync(Guid ownerId, Guid imageId, CancellationToken ct) { var image = await db.PortfolioImages.SingleOrDefaultAsync(x => x.Id == imageId && x.Business.OwnerUserId == ownerId, ct); if (image is null) return false; db.PortfolioImages.Remove(image); await db.SaveChangesAsync(ct); return true; }
     public async Task<bool> ConfirmPortfolioImageConsentAsync(Guid ownerId, Guid imageId, CancellationToken ct) { var image = await db.PortfolioImages.SingleOrDefaultAsync(x => x.Id == imageId && x.Business.OwnerUserId == ownerId, ct); if (image is null) return false; image.ConsentConfirmedAtUtc = DateTime.UtcNow; db.AuditLogs.Add(new AuditLog { Id = Guid.NewGuid(), ActorUserId = ownerId, Action = "PortfolioImageConsentConfirmed", SubjectType = "PortfolioImage", SubjectId = imageId, OccurredAtUtc = DateTime.UtcNow }); await db.SaveChangesAsync(ct); return true; }
     public async Task<bool> ModeratePortfolioImageAsync(Guid actorId, Guid imageId, bool hidden, CancellationToken ct) { var image = await db.PortfolioImages.SingleOrDefaultAsync(x => x.Id == imageId, ct); if (image is null) return false; image.Status = hidden ? PortfolioImageStatus.Hidden : PortfolioImageStatus.Active; db.AuditLogs.Add(new AuditLog { Id = Guid.NewGuid(), ActorUserId = actorId, Action = hidden ? "PortfolioImageHidden" : "PortfolioImageRestored", SubjectType = "PortfolioImage", SubjectId = imageId, OccurredAtUtc = DateTime.UtcNow }); await db.SaveChangesAsync(ct); return true; }
     public async Task<IReadOnlyCollection<AdminPortfolioImageDto>> PortfolioModerationAsync(CancellationToken ct) => await db.PortfolioImages.AsNoTracking().OrderBy(x => x.ConsentConfirmedAtUtc != null).ThenByDescending(x => x.CreatedAtUtc).Take(100).Select(x => new AdminPortfolioImageDto(x.Id, x.Business.TradingName, x.ImageUrl, x.AltText, x.Status, x.ConsentConfirmedAtUtc != null, x.CreatedAtUtc)).ToListAsync(ct);
+    private static bool HasBusinessDetails(Business business)
+        => !string.IsNullOrWhiteSpace(business.TradingName)
+            && !string.IsNullOrWhiteSpace(business.Description)
+            && !string.IsNullOrWhiteSpace(business.CancellationPolicy)
+            && (!string.IsNullOrWhiteSpace(business.PublicEmail) || !string.IsNullOrWhiteSpace(business.PublicPhone));
+
+    private static bool HasLocationDetails(BusinessLocation? location)
+        => location is { IsActive: true }
+            && !string.IsNullOrWhiteSpace(location.AddressLine1)
+            && !string.IsNullOrWhiteSpace(location.Suburb)
+            && !string.IsNullOrWhiteSpace(location.City)
+            && !string.IsNullOrWhiteSpace(location.Province)
+            && !string.IsNullOrWhiteSpace(location.PostalCode);
+
     private IQueryable<Business> Query() => db.Businesses.Include(x => x.Locations).Include(x => x.Staff);
     private static BusinessDto? Map(Business? b) { if (b is null) return null; var l = b.Locations.Single(x => x.IsPrimary); return new(b.Id, b.TradingName, b.Description, b.CancellationPolicy, b.PublicEmail, b.PublicPhone, b.IsDemo, b.ApprovalStatus, b.ReviewReason, b.ConcurrencyToken, new(l.AddressLine1, l.AddressLine2, l.Suburb, l.City, l.Province, l.PostalCode, l.Latitude, l.Longitude), b.Staff.Select(MapStaff).ToArray()); }
     private static StaffDto MapStaff(StaffMember staff) => new(staff.Id, staff.DisplayName, staff.Biography, staff.WorkspaceName, staff.IsActive, staff.AcceptingBookings);

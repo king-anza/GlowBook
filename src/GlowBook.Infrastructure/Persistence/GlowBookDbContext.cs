@@ -22,6 +22,7 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
     public DbSet<BusinessLocation> BusinessLocations => Set<BusinessLocation>();
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
     public DbSet<PortfolioImage> PortfolioImages => Set<PortfolioImage>();
+    public DbSet<PortfolioImageFile> PortfolioImageFiles => Set<PortfolioImageFile>();
     public DbSet<ServiceCategory> ServiceCategories => Set<ServiceCategory>();
     public DbSet<Service> Services => Set<Service>();
     public DbSet<ServiceOffering> ServiceOfferings => Set<ServiceOffering>();
@@ -124,6 +125,12 @@ public sealed class GlowBookDbContext(DbContextOptions<GlowBookDbContext> option
             entity.HasIndex(x => new { x.BusinessId, x.DisplayOrder }).IsUnique();
             entity.HasOne(x => x.Business).WithMany(x => x.PortfolioImages).HasForeignKey(x => x.BusinessId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.StaffMember).WithMany().HasForeignKey(x => x.StaffMemberId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<PortfolioImageFile>(entity =>
+        {
+            entity.HasKey(x => x.PortfolioImageId);
+            entity.Property(x => x.ContentType).HasMaxLength(20);
+            entity.HasOne(x => x.Image).WithOne().HasForeignKey<PortfolioImageFile>(x => x.PortfolioImageId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<ServiceCategory>(entity =>
         {

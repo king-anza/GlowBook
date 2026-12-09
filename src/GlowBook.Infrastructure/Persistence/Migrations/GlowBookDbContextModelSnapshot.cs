@@ -1526,6 +1526,25 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.ToTable("PortfolioImages");
                 });
 
+            modelBuilder.Entity("GlowBook.Domain.Professionals.PortfolioImageFile", b =>
+                {
+                    b.Property<Guid>("PortfolioImageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("PortfolioImageId");
+
+                    b.ToTable("PortfolioImageFiles");
+                });
+
             modelBuilder.Entity("GlowBook.Domain.Professionals.StaffMember", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2647,6 +2666,17 @@ namespace GlowBook.Infrastructure.Persistence.Migrations
                     b.Navigation("Business");
 
                     b.Navigation("StaffMember");
+                });
+
+            modelBuilder.Entity("GlowBook.Domain.Professionals.PortfolioImageFile", b =>
+                {
+                    b.HasOne("GlowBook.Domain.Professionals.PortfolioImage", "Image")
+                        .WithOne()
+                        .HasForeignKey("GlowBook.Domain.Professionals.PortfolioImageFile", "PortfolioImageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Image");
                 });
 
             modelBuilder.Entity("GlowBook.Domain.Professionals.StaffMember", b =>

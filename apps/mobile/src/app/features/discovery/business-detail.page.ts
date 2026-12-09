@@ -10,6 +10,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ConfirmationService } from '../../core/ui/confirmation.service';
 import { EmptyStateComponent } from '../../core/ui/empty-state.component';
 import { FeedbackBannerComponent } from '../../core/ui/feedback-banner.component';
+import { PortfolioImageDirective } from '../../core/ui/portfolio-image.directive';
 
 interface Offering {
   id: string;
@@ -81,6 +82,7 @@ interface Reviews {
   selector: 'app-business-detail',
   templateUrl: './business-detail.page.html',
   imports: [
+    PortfolioImageDirective,
     DecimalPipe,
     DatePipe,
     KeyValuePipe,

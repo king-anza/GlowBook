@@ -49,11 +49,23 @@ public sealed class MvpJourneyTests
         var intruderToken = await LoginAsync(client, "intruder@example.test", password);
 
         Authorize(client, professionalToken);
-        var business = await PostAsync<BusinessDto>(client, "/api/v1/professional/business", new
+        var draft = await PostAsync<BusinessDto>(client, "/api/v1/professional/business", new
+        {
+            tradingName = "Glow API Studio", description = "", cancellationPolicy = "",
+            location = new { addressLine1 = "", suburb = "", city = "", province = "", postalCode = "" },
+            concurrencyToken = (Guid?)null
+        });
+        var incompleteReview = await client.PostAsJsonAsync("/api/v1/professional/business/submit", new { });
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, incompleteReview.StatusCode);
+        Assert.Contains("Complete your studio address", await incompleteReview.Content.ReadAsStringAsync());
+
+        var complete = await client.PatchAsJsonAsync("/api/v1/professional/business", new
         {
             tradingName = "Glow API Studio", description = "Integration test studio", cancellationPolicy = "Cancel anytime", publicEmail = "studio@example.test", publicPhone = (string?)null,
-            location = new { addressLine1 = "1 Main Road", addressLine2 = (string?)null, suburb = "Sandton", city = "Johannesburg", province = "Gauteng", postalCode = "2196", latitude = -26.1076, longitude = 28.0567 }, concurrencyToken = (Guid?)null
+            location = new { addressLine1 = "1 Main Road", addressLine2 = (string?)null, suburb = "Sandton", city = "Johannesburg", province = "Gauteng", postalCode = "2196", latitude = -26.1076, longitude = 28.0567 }, concurrencyToken = draft.ConcurrencyToken
         });
+        complete.EnsureSuccessStatusCode();
+        var business = (await complete.Content.ReadFromJsonAsync<BusinessDto>())!;
         var staffId = Assert.Single(business.Staff).Id;
         var assignedWorkspaceResponse = await client.PatchAsJsonAsync($"/api/v1/professional/staff/{staffId}", new
         {
@@ -65,7 +77,14 @@ public sealed class MvpJourneyTests
         await SuccessAsync(Task.FromResult(assignedWorkspaceResponse));
         var assignedWorkspace = await assignedWorkspaceResponse.Content.ReadFromJsonAsync<StaffDto>();
         Assert.Equal("Chair 1", assignedWorkspace!.WorkspaceName);
-        var portfolioImage = await PostAsync<PortfolioImageDto>(client, "/api/v1/professional/portfolio-images", new { imageUrl = "https://example.test/portfolio.jpg", altText = "Finished silk press hairstyle", displayOrder = 0, consentConfirmed = true, staffMemberId = staffId, tags = new[] { "Silk press", "Natural hair" } });
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j4XcAAAAASUVORK5CYII=");
+        var upload = new { content = png, altText = "Finished silk press hairstyle", displayOrder = 0, consentConfirmed = true, staffMemberId = staffId, tags = new[] { "Silk press", "Natural hair" } };
+        var invalidFile = await client.PostAsJsonAsync("/api/v1/professional/portfolio-images/upload", upload with { content = "not an image"u8.ToArray() });
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, invalidFile.StatusCode);
+        var portfolioImage = await PostAsync<PortfolioImageDto>(client, "/api/v1/professional/portfolio-images/upload", upload);
+        Assert.Equal(png, await client.GetByteArrayAsync(portfolioImage.ImageUrl));
+        using (var anonymous = factory.CreateClient())
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await anonymous.GetAsync(portfolioImage.ImageUrl)).StatusCode);
         var categoryId = Guid.Parse("44444444-4444-4444-4444-000000000001");
         var service = await PostAsync<ServiceDto>(client, "/api/v1/professional/services", new { categoryId, name = "Silk press", description = "Wash and style", concurrencyToken = (Guid?)null });
         var offering = await PostAsync<OfferingDto>(client, $"/api/v1/professional/services/{service.Id}/offerings", new
@@ -88,6 +107,7 @@ public sealed class MvpJourneyTests
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/businesses/{business.Id}/approve", new { }));
 
         client.DefaultRequestHeaders.Authorization = null;
+        Assert.Equal(png, await client.GetByteArrayAsync(portfolioImage.ImageUrl));
         var publicProfile = await client.GetFromJsonAsync<BusinessDetailDto>($"/api/v1/businesses/{business.Id}");
         Assert.True(publicProfile!.Trust.BusinessApproved);
         Assert.True(publicProfile.Trust.OwnerEmailVerified);
@@ -362,6 +382,9 @@ public sealed class MvpJourneyTests
         var moderationImages = await client.GetFromJsonAsync<List<AdminPortfolioImageDto>>("/api/v1/admin/portfolio-images");
         Assert.Contains(moderationImages!, x => x.Id == portfolioImage.Id && x.Status == GlowBook.Domain.Professionals.PortfolioImageStatus.Active);
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/portfolio-images/{portfolioImage.Id}/hide", new { }));
+        Assert.Equal(png, await client.GetByteArrayAsync(portfolioImage.ImageUrl));
+        using (var anonymous = factory.CreateClient())
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await anonymous.GetAsync(portfolioImage.ImageUrl)).StatusCode);
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/portfolio-images/{portfolioImage.Id}/restore", new { }));
 
         Authorize(client, customerToken);

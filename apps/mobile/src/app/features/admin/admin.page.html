@@ -761,7 +761,7 @@
     <section class="portfolio-grid">
       @for (image of filteredPortfolioImages(); track image.id) {
       <article class="portfolio-item">
-        <img [src]="image.imageUrl" [alt]="image.altText" />
+        <img [appPortfolioImage]="image.imageUrl" [privatePortfolioImage]="true" [alt]="image.altText" />
         <div class="portfolio-item__body">
           <strong>{{ image.businessName }}</strong>
           <p class="section-copy">{{ image.altText }}</p>
