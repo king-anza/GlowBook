@@ -90,14 +90,19 @@ test('provides searchable contextual help and accessible support routes', async 
   );
 });
 
-test('downloads the studio user manual from Help without signing in', async ({ page }) => {
-  await page.goto('/help?topic=professional');
-  const download = page.waitForEvent('download');
-  await page.getByRole('link', { name: 'Download studio user manual (PDF)' }).click();
-  const file = await download;
-  expect(file.suggestedFilename()).toBe('glow-studio-user-manual.pdf');
-  expect(await file.failure()).toBeNull();
-});
+for (const { topic, role } of [
+  { topic: 'bookings', role: 'customer' },
+  { topic: 'professional', role: 'studio' },
+]) {
+  test(`downloads the ${role} user manual from Help without signing in`, async ({ page }) => {
+    await page.goto(`/help?topic=${topic}`);
+    const download = page.waitForEvent('download');
+    await page.getByRole('link', { name: `Download ${role} user manual (PDF)` }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe(`glow-${role}-user-manual.pdf`);
+    expect(await file.failure()).toBeNull();
+  });
+}
 
 test('shows cached booking details offline without replaying actions', async ({ page, context }) => {
   const booking = {
@@ -285,6 +290,7 @@ test('guides professionals through nine persisted setup steps', async ({ page })
   await page.goto('/professional/onboarding');
   await expect(page.getByRole('heading', { name: 'Let’s get your studio ready to glow.' })).toBeVisible();
   await expect(page.locator('.onboarding__steps > li')).toHaveCount(9);
+  await expect(page.getByRole('link', { name: 'Download studio user manual (PDF)' })).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Studio setup progress' })).toHaveAttribute('aria-valuenow', '33');
   await expect(page.getByRole('button', { name: 'Submit for review' })).toBeDisabled();
 });
@@ -1221,6 +1227,14 @@ test('administrator prioritises safety cases and sees aggregate experience analy
   await expect(page.getByText('Lerato Beauty Studio').first()).toBeVisible();
   await expect(page.getByText('75%')).toBeVisible();
   await page.getByLabel('Required decision reason').fill('Registration and location evidence were verified.');
-  await page.getByRole('button', { name: 'Dismiss' }).click({ force: true });
+  const dismiss = page.getByRole('button', { name: 'Dismiss' });
+  await dismiss.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await dismiss.click();
   await expect(page.getByText('Safety case updated and added to the audit history.')).toBeVisible();
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download administrator user manual (PDF)' }).click();
+  const manual = await download;
+  expect(manual.suggestedFilename()).toBe('glow-administrator-user-manual.pdf');
+  expect(await manual.failure()).toBeNull();
 });
