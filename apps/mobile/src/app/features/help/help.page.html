@@ -30,6 +30,19 @@
       </button>
       }
     </nav>
+    @if (selectedTopic() === 'all' || selectedTopic() === 'professional') {
+    <section class="surface-card manual-card">
+      <div>
+        <h2>Studio user manual</h2>
+        <p>Follow the steps from creating your professional account to confirming your first booking.</p>
+      </div>
+      <div class="contact-actions">
+        <a class="button-link" href="assets/guides/glow-studio-user-manual.pdf" download
+          >Download studio user manual (PDF)</a
+        >
+      </div>
+    </section>
+    }
     <section class="help-results" aria-live="polite">
       @for (article of filtered(); track article.id) {
       <details class="surface-card" [id]="article.id" [open]="selectedTopic() === article.topic">

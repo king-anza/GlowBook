@@ -90,6 +90,15 @@ test('provides searchable contextual help and accessible support routes', async 
   );
 });
 
+test('downloads the studio user manual from Help without signing in', async ({ page }) => {
+  await page.goto('/help?topic=professional');
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download studio user manual (PDF)' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('glow-studio-user-manual.pdf');
+  expect(await file.failure()).toBeNull();
+});
+
 test('shows cached booking details offline without replaying actions', async ({ page, context }) => {
   const booking = {
     id: 'cached-booking',
