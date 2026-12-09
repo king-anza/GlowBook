@@ -1223,6 +1223,11 @@ test('administrator prioritises safety cases and sees aggregate experience analy
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('link', { name: 'Account' }).click();
   await page.getByRole('link', { name: 'Open admin centre' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download administrator user manual (PDF)' }).click();
+  const manual = await download;
+  expect(manual.suggestedFilename()).toBe('glow-administrator-user-manual.pdf');
+  expect(await manual.failure()).toBeNull();
   await expect(page.getByRole('heading', { name: 'Keep the marketplace trusted.' })).toBeVisible();
   await expect(page.getByText('Lerato Beauty Studio').first()).toBeVisible();
   await expect(page.getByText('75%')).toBeVisible();
@@ -1231,10 +1236,4 @@ test('administrator prioritises safety cases and sees aggregate experience analy
   await dismiss.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   await dismiss.click();
   await expect(page.getByText('Safety case updated and added to the audit history.')).toBeVisible();
-
-  const download = page.waitForEvent('download');
-  await page.getByRole('link', { name: 'Download administrator user manual (PDF)' }).click();
-  const manual = await download;
-  expect(manual.suggestedFilename()).toBe('glow-administrator-user-manual.pdf');
-  expect(await manual.failure()).toBeNull();
 });
