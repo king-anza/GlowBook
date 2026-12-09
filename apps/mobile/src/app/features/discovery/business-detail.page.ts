@@ -1,5 +1,4 @@
 import { DatePipe, DecimalPipe, KeyValuePipe } from '@angular/common';
-import { PortfolioImageDirective } from '../../core/ui/portfolio-image.directive';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -11,6 +10,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ConfirmationService } from '../../core/ui/confirmation.service';
 import { EmptyStateComponent } from '../../core/ui/empty-state.component';
 import { FeedbackBannerComponent } from '../../core/ui/feedback-banner.component';
+import { PortfolioImageDirective } from '../../core/ui/portfolio-image.directive';
 
 interface Offering {
   id: string;

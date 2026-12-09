@@ -1,5 +1,4 @@
 import { DatePipe } from '@angular/common';
-import { PortfolioImageDirective } from '../../core/ui/portfolio-image.directive';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -18,6 +17,7 @@ import {
 
 import { environment } from '../../../environments/environment';
 import { ConfirmationService } from '../../core/ui/confirmation.service';
+import { PortfolioImageDirective } from '../../core/ui/portfolio-image.directive';
 
 interface Business {
   id: string;

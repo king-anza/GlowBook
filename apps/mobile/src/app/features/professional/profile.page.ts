@@ -1,7 +1,6 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { PortfolioImageDirective } from '../../core/ui/portfolio-image.directive';
+import type { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal, viewChild } from '@angular/core';
-import { finalize } from 'rxjs';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   IonButton,
@@ -16,10 +15,12 @@ import {
   IonTitle,
   IonToolbar,
 } from '@ionic/angular';
+import { finalize } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { ConfirmationService } from '../../core/ui/confirmation.service';
 import { FormBehaviorDirective } from '../../core/ui/form-behavior.directive';
+import { PortfolioImageDirective } from '../../core/ui/portfolio-image.directive';
 
 import { ProfessionalNavComponent } from './professional-nav.component';
 

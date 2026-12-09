@@ -1,4 +1,3 @@
-import { publicPortfolioImageUrl } from '../../core/ui/portfolio-image.directive';
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import type { OnDestroy } from '@angular/core';
@@ -23,6 +22,7 @@ import { ExperienceAnalyticsService } from '../../core/analytics/experience-anal
 import { AuthService } from '../../core/auth/auth.service';
 import { EmptyStateComponent } from '../../core/ui/empty-state.component';
 import { FeedbackBannerComponent } from '../../core/ui/feedback-banner.component';
+import { publicPortfolioImageUrl } from '../../core/ui/portfolio-image.directive';
 
 interface BusinessSummary {
   id: string;
