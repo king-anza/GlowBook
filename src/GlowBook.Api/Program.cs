@@ -201,10 +201,50 @@ app.MapPut("/api/v1/commercial/concept-interests/{concept}", async (CommercialCo
     await service.RecordConceptInterestAsync(UserId(user), concept, ct) ? Results.NoContent() : Results.BadRequest()).RequireAuthorization();
 professional.MapPost("/business", async (BusinessRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => Results.Ok(await service.SaveAsync(UserId(user), user.FindFirstValue(JwtRegisteredClaimNames.Email) ?? "Owner", request, ct))).AddEndpointFilter<ValidationFilter<BusinessRequest>>();
 professional.MapPatch("/business", async (BusinessRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => Results.Ok(await service.SaveAsync(UserId(user), user.FindFirstValue(JwtRegisteredClaimNames.Email) ?? "Owner", request, ct))).AddEndpointFilter<ValidationFilter<BusinessRequest>>();
-professional.MapPost("/business/submit", async (ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.SubmitAsync(UserId(user), ct) ? Results.NoContent() : Results.BadRequest());
+professional.MapPost("/business/submit", async Task<IResult> (ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) =>
+{
+    var ownerId = UserId(user);
+    if (await service.SubmitAsync(ownerId, ct))
+        return Results.NoContent();
+
+    var profile = await service.OnboardingAsync(ownerId, ct);
+    if (profile.ApprovalStatus == "NotStarted")
+        return Results.BadRequest(new { detail = "Save your studio draft before submitting it for review." });
+
+    var issues = new List<string>();
+    if (!profile.AccountVerified) issues.Add("Verify your account email.");
+    if (!profile.BusinessComplete) issues.Add("Complete your trading name, description, cancellation policy and at least one public contact field.");
+    if (!profile.LocationComplete) issues.Add("Complete your studio address, suburb, city, province and postal code.");
+    if (!profile.PortfolioComplete) issues.Add("Add a portfolio image and confirm publication consent.");
+    if (!profile.StaffComplete) issues.Add("Set up at least one active professional who accepts bookings.");
+    if (!profile.ServicesComplete) issues.Add("Activate at least one service.");
+    if (!profile.PricingComplete) issues.Add("Set a price for at least one active service.");
+    if (!profile.AvailabilityComplete) issues.Add("Set weekly availability for each professional who accepts bookings.");
+    if (issues.Count == 0) issues.Add("Reload the profile and try submitting it again.");
+    return Results.ValidationProblem(new Dictionary<string, string[]> { ["Review"] = issues.ToArray() });
+});
 professional.MapPost("/staff", async (StaffRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.AddStaffAsync(UserId(user), request, ct) is { } staff ? Results.Ok(staff) : Results.BadRequest()).AddEndpointFilter<ValidationFilter<StaffRequest>>();
 professional.MapPatch("/staff/{staffId:guid}", async (Guid staffId, StaffRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.UpdateStaffAsync(UserId(user), staffId, request, ct) is { } staff ? Results.Ok(staff) : Results.NotFound()).AddEndpointFilter<ValidationFilter<StaffRequest>>();
 professional.MapPost("/portfolio-images", async (PortfolioImageRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.AddPortfolioImageAsync(UserId(user), request, ct) is { } image ? Results.Ok(image) : Results.BadRequest()).AddEndpointFilter<ValidationFilter<PortfolioImageRequest>>();
+professional.MapPost("/portfolio-images/upload", async Task<IResult> (PortfolioImageUploadRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) =>
+{
+    var contentType = PortfolioImageContent.DetectType(request.Content);
+    if (contentType is null)
+        return Results.BadRequest(new { detail = "Choose a JPG, PNG or WebP image." });
+    var image = await service.UploadPortfolioImageAsync(UserId(user), request, contentType, ct);
+    return image is null
+        ? Results.BadRequest(new { detail = "Save your studio profile first, then choose an unused position from 0 to 9." })
+        : Results.Ok(image);
+}).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(7 * 1024 * 1024))
+    .AddEndpointFilter<ValidationFilter<PortfolioImageUploadRequest>>();
+
+app.MapGet("/api/v1/portfolio-images/{id:guid}/file", async Task<IResult> (Guid id, ClaimsPrincipal user, HttpContext context, IProfessionalService service, CancellationToken ct) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    var file = await service.GetPortfolioImageFileAsync(id, OptionalUserId(user), user.IsInRole("Admin"), ct);
+    return file is null ? Results.NotFound() : Results.File(file.Content, file.ContentType);
+});
 professional.MapGet("/portfolio-images", (ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => service.PortfolioImagesAsync(UserId(user), ct));
 professional.MapDelete("/portfolio-images/{id:guid}", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.DeletePortfolioImageAsync(UserId(user), id, ct) ? Results.NoContent() : Results.NotFound());
 professional.MapPost("/portfolio-images/{id:guid}/confirm-consent", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ConfirmPortfolioImageConsentAsync(UserId(user), id, ct) ? Results.NoContent() : Results.NotFound());

@@ -908,11 +908,24 @@ test('creates a professional profile, service, pricing, and availability', async
     },
     staff: [{ id: staffId, displayName: 'Lerato' }],
   };
-  await page.route('**/api/v1/professional/business', (route) =>
-    route.request().method() === 'GET' ? route.fulfill({ status: 404 }) : route.fulfill({ json: business }),
-  );
+  let savedBusiness: object | null = null;
+  await page.route('**/api/v1/professional/business', (route) => {
+    if (route.request().method() === 'GET')
+      return savedBusiness ? route.fulfill({ json: savedBusiness }) : route.fulfill({ status: 404 });
+    savedBusiness = { ...business, ...route.request().postDataJSON(), concurrencyToken: business.concurrencyToken };
+    return route.fulfill({ json: savedBusiness });
+  });
   await page.route('**/api/v1/professional/business/submit', (route) => route.fulfill({ status: 204 }));
   await page.route('**/api/v1/professional/portfolio-images', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/v1/professional/portfolio-images/upload', (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      altText: 'A finished hairstyle',
+      displayOrder: 0,
+      consentConfirmed: true,
+      content: Buffer.from('test image data').toString('base64'),
+    });
+    return route.fulfill({ json: {} });
+  });
   await page.route('**/api/v1/categories', (route) => route.fulfill({ json: [{ id: categoryId, name: 'Hair' }] }));
   await page.route('**/api/v1/professional/services', (route) => {
     if (route.request().method() === 'POST')
@@ -947,18 +960,47 @@ test('creates a professional profile, service, pricing, and availability', async
   );
 
   await page.goto('/professional/profile');
+  await page.getByRole('button', { name: 'Submit for review' }).click();
+  const error = page.locator('main > .notice--error[role="alert"]');
+  await expect(error).toContainText('Trading name is required for review.');
+  await expect(error).toContainText('Postal code is required for review.');
+
   await page.getByLabel('Trading name').fill('Glow Pro Studio');
+  const draft = page.waitForRequest(
+    (request) => request.url().endsWith('/api/v1/professional/business') && request.method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  expect((await draft).postDataJSON().location.postalCode).toBe('');
+  await expect(page.getByText('Profile saved.')).toBeVisible();
+
   await page.getByLabel('Description', { exact: true }).fill('Studio');
   await page.getByLabel('Cancellation policy').fill('Cancel anytime');
+  await page.getByLabel('Public email').fill('studio@example.test');
   await page.getByLabel('Address', { exact: true }).fill('1 Main Road');
   await page.getByLabel('Suburb').fill('Sandton');
   await page.getByLabel('City').fill('Johannesburg');
-  await page.getByLabel('Province').fill('Gauteng');
+  await page.locator('ion-select[formcontrolname="province"]').evaluate((element, value) => {
+    (element as HTMLElement & { value: unknown }).value = value;
+    element.dispatchEvent(new CustomEvent('ionChange', { detail: { value } }));
+  }, 'Gauteng');
+  await page.getByLabel('Postal code').fill('abc');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(error).toContainText('Enter a four-digit postal code.');
   await page.getByLabel('Postal code').fill('2196');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Profile saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Submit for review' }).click();
   await expect(page.getByText('Submitted for review.')).toBeVisible();
+
+  await page.getByLabel('Choose an image').setInputFiles({
+    name: 'style.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('test image data'),
+  });
+  await page.getByLabel('Image description').fill('A finished hairstyle');
+  await page.locator('ion-checkbox[formcontrolname="consentConfirmed"]').click();
+  await page.getByRole('button', { name: 'Add image' }).click();
+  await expect(page.getByText('Portfolio image added.')).toBeVisible();
 
   await page.goto('/professional/services');
   await page.locator('ion-select[formcontrolname="categoryId"]').evaluate((element, value) => {

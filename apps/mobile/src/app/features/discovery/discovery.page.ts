@@ -1,3 +1,4 @@
+import { publicPortfolioImageUrl } from '../../core/ui/portfolio-image.directive';
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import type { OnDestroy } from '@angular/core';
@@ -336,7 +337,9 @@ export class DiscoveryPage implements OnDestroy {
   }
 
   cardImageFor(business: BusinessSummary): string {
-    return business.coverImageUrl || `assets/glowbook/${this.imageFor(business)}.webp`;
+    return business.coverImageUrl
+      ? publicPortfolioImageUrl(business.coverImageUrl)
+      : `assets/glowbook/${this.imageFor(business)}.webp`;
   }
 
   hasCustomCover(business: BusinessSummary): boolean {

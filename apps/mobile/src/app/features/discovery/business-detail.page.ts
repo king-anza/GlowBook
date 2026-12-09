@@ -1,4 +1,5 @@
 import { DatePipe, DecimalPipe, KeyValuePipe } from '@angular/common';
+import { PortfolioImageDirective } from '../../core/ui/portfolio-image.directive';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -81,6 +82,7 @@ interface Reviews {
   selector: 'app-business-detail',
   templateUrl: './business-detail.page.html',
   imports: [
+    PortfolioImageDirective,
     DecimalPipe,
     DatePipe,
     KeyValuePipe,

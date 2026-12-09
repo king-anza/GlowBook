@@ -41,6 +41,14 @@ public sealed class PortfolioImage
     public StaffMember? StaffMember { get; set; }
 }
 
+public sealed class PortfolioImageFile
+{
+    public Guid PortfolioImageId { get; set; }
+    public PortfolioImage Image { get; set; } = null!;
+    public byte[] Content { get; set; } = [];
+    public string ContentType { get; set; } = string.Empty;
+}
+
 public sealed class BusinessLocation
 {
     public Guid Id { get; set; }

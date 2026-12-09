@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { PortfolioImageDirective } from '../../core/ui/portfolio-image.directive';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -198,6 +199,7 @@ interface InsightBacklogItem {
   templateUrl: './admin.page.html',
   styleUrls: ['./admin.page.scss'],
   imports: [
+    PortfolioImageDirective,
     DatePipe,
     FormsModule,
     IonHeader,

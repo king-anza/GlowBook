@@ -4,10 +4,27 @@
 <ion-content>
   <main class="page-shell professional-page">
     <app-professional-nav />
+    @if (notice(); as feedback) {
+    <div
+      class="notice"
+      [class.notice--error]="feedback.kind === 'error'"
+      [class.notice--success]="feedback.kind === 'success'"
+      [class.notice--info]="feedback.kind === 'info'"
+      [attr.role]="feedback.kind === 'error' ? 'alert' : 'status'"
+    >
+      @if (feedback.messages.length === 1) { {{ feedback.messages[0] }} } @else {
+      <ul>
+        @for (message of feedback.messages; track message) {
+        <li>{{ message }}</li>
+        }
+      </ul>
+      }
+    </div>
+    }
     <section class="page-heading">
       <p class="eyebrow">Build your presence</p>
       <h1>Your studio, beautifully presented.</h1>
-      <p>Complete your profile so clients know what makes your business special.</p>
+      <p>Save your progress as a draft. Complete your business details and location before submitting for review.</p>
       <span class="status-badge" [attr.data-status]="status()">{{ status() }}</span>
     </section>
 
@@ -59,28 +76,50 @@
           /></ion-item>
           <ion-item class="field"><ion-input label="City" labelPlacement="stacked" formControlName="city" /></ion-item>
           <ion-item class="field"
-            ><ion-input label="Province" labelPlacement="stacked" formControlName="province"
-          /></ion-item>
+            ><ion-select label="Province" labelPlacement="stacked" formControlName="province">
+              @for (province of provinces; track province) {
+              <ion-select-option [value]="province">{{ province }}</ion-select-option>
+              }
+            </ion-select></ion-item
+          >
           <ion-item class="field"
             ><ion-input label="Postal code" labelPlacement="stacked" inputmode="numeric" formControlName="postalCode"
           /></ion-item>
         </div>
       </section>
       <div class="action-row">
-        <ion-button type="submit">Save draft</ion-button
-        ><ion-button fill="outline" type="button" (click)="submitForReview()">Submit for review</ion-button>
+        <ion-button type="submit" [disabled]="!profileReady() || saving()">
+          {{ saving() ? 'Saving…' : 'Save draft' }}
+        </ion-button>
+        <ion-button
+          fill="outline"
+          type="button"
+          [disabled]="!profileReady() || saving() || submitting()"
+          (click)="submitForReview()"
+          >Submit for review</ion-button
+        >
       </div>
     </form>
 
     <h2 class="section-title">Portfolio</h2>
     <p class="section-copy">
-      Show clients the quality and atmosphere they can expect. Add up to ten HTTPS image links.
+      Show clients the quality and atmosphere they can expect. Upload up to ten images from your device.
     </p>
-    <form class="surface-card" [formGroup]="portfolioForm" (ngSubmit)="addPortfolioImage()">
+    <form class="surface-card" [formGroup]="portfolioForm" (ngSubmit)="addPortfolioImage(imageFile)">
       <div class="form-grid form-grid--two">
+        <label class="portfolio-file">
+          Choose an image
+          <input
+            #imageFile
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            [disabled]="uploading()"
+            aria-describedby="portfolio-file-help"
+            aria-required="true"
+          />
+          <small id="portfolio-file-help">JPG, PNG or WebP up to 5 MB</small>
+        </label>
         <ion-item class="field"
-          ><ion-input label="HTTPS image URL" labelPlacement="stacked" formControlName="imageUrl" /></ion-item
-        ><ion-item class="field"
           ><ion-input label="Image description" labelPlacement="stacked" formControlName="altText" /></ion-item
         ><ion-item class="field"
           ><ion-input type="number" label="Position (0–9)" labelPlacement="stacked" formControlName="displayOrder"
@@ -104,12 +143,12 @@
           >I confirm everyone identifiable in this image consented to publication.</ion-checkbox
         >
       </ion-item>
-      <ion-button type="submit">Add image</ion-button>
+      <ion-button type="submit" [disabled]="uploading()"> {{ uploading() ? 'Uploading…' : 'Add image' }} </ion-button>
     </form>
     <div class="portfolio-grid" style="margin-top: 14px">
       @for (image of portfolioImages(); track image.id) {
       <article class="portfolio-item">
-        <img [src]="image.imageUrl" [alt]="image.altText" loading="lazy" />
+        <img [appPortfolioImage]="image.imageUrl" [privatePortfolioImage]="true" [alt]="image.altText" loading="lazy" />
         <div class="portfolio-item__body">
           <span class="status-badge" [attr.data-status]="image.status">{{ image.status }}</span>
           <p>{{ image.consentConfirmed ? 'Publication consent confirmed' : 'Consent confirmation required' }}</p>
@@ -126,8 +165,5 @@
       </article>
       }
     </div>
-    @if (message()) {
-    <p class="notice notice--success" role="status">{{ message() }}</p>
-    }
   </main>
 </ion-content>

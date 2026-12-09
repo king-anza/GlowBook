@@ -1,5 +1,7 @@
-import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { PortfolioImageDirective } from '../../core/ui/portfolio-image.directive';
+import { Component, inject, signal, viewChild } from '@angular/core';
+import { finalize } from 'rxjs';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   IonButton,
@@ -57,6 +59,7 @@ interface PortfolioImage {
   templateUrl: './profile.page.html',
   styleUrls: ['./profile.page.scss'],
   imports: [
+    PortfolioImageDirective,
     ReactiveFormsModule,
     FormBehaviorDirective,
     IonHeader,
@@ -79,29 +82,44 @@ export class ProfilePage {
   private readonly confirmation = inject(ConfirmationService);
   readonly status = signal('Draft');
   readonly concurrencyToken = signal<string | null>(null);
-  readonly message = signal<string | null>(null);
+  private readonly content = viewChild(IonContent);
+  readonly notice = signal<{ kind: 'error' | 'success' | 'info'; messages: string[] } | null>(null);
+  readonly submitting = signal(false);
+  readonly profileReady = signal(false);
+  readonly saving = signal(false);
+  readonly uploading = signal(false);
+  readonly provinces = [
+    'Eastern Cape',
+    'Free State',
+    'Gauteng',
+    'KwaZulu-Natal',
+    'Limpopo',
+    'Mpumalanga',
+    'North West',
+    'Northern Cape',
+    'Western Cape',
+  ];
   readonly portfolioImages = signal<PortfolioImage[]>([]);
   readonly staff = signal<{ id: string; displayName: string }[]>([]);
   readonly locationCoordinates = signal<{ latitude: number; longitude: number } | null>(null);
   readonly locating = signal(false);
   readonly form = this.fb.nonNullable.group({
-    tradingName: ['', Validators.required],
-    description: [''],
-    cancellationPolicy: [''],
-    publicEmail: ['', Validators.email],
-    publicPhone: [''],
-    addressLine1: ['', Validators.required],
-    addressLine2: [''],
-    suburb: ['', Validators.required],
-    city: ['', Validators.required],
-    province: ['', Validators.required],
-    postalCode: ['', [Validators.required, Validators.pattern(/^\d{4}$/)]],
+    tradingName: ['', Validators.maxLength(150)],
+    description: ['', Validators.maxLength(2000)],
+    cancellationPolicy: ['', Validators.maxLength(2000)],
+    publicEmail: ['', [Validators.email, Validators.maxLength(256)]],
+    publicPhone: ['', Validators.maxLength(30)],
+    addressLine1: ['', Validators.maxLength(150)],
+    addressLine2: ['', Validators.maxLength(150)],
+    suburb: ['', Validators.maxLength(100)],
+    city: ['', Validators.maxLength(100)],
+    province: [''],
+    postalCode: ['', Validators.pattern(/^\d{4}$/)],
   });
   readonly portfolioForm = this.fb.nonNullable.group({
-    imageUrl: ['', [Validators.required, Validators.pattern(/^https:\/\//)]],
     altText: ['', [Validators.required, Validators.maxLength(200)]],
     displayOrder: [0, [Validators.required, Validators.min(0), Validators.max(9)]],
-    consentConfirmed: [false, Validators.requiredTrue],
+    consentConfirmed: [false, [Validators.required, Validators.requiredTrue]],
     staffMemberId: [''],
     tags: ['', Validators.maxLength(320)],
   });
@@ -127,106 +145,265 @@ export class ProfilePage {
           province: profile.location.province,
           postalCode: profile.location.postalCode,
         });
+        this.profileReady.set(true);
       },
-      error: () => undefined,
+      error: (error: HttpErrorResponse) => {
+        if (error.status === 404) this.profileReady.set(true);
+        else
+          this.showError(
+            ...this.requestErrors(error, 'Your studio profile could not be loaded. Reload the page to try again.'),
+          );
+      },
     });
     this.loadPortfolio();
   }
 
   save(): void {
+    if (!this.profileReady() || this.saving()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.showError(...this.draftFieldErrors());
       return;
     }
     const value = this.form.getRawValue();
+    this.saving.set(true);
+    this.notice.set(null);
     const body = {
-      tradingName: value.tradingName,
-      description: value.description,
-      cancellationPolicy: value.cancellationPolicy,
-      publicEmail: value.publicEmail || null,
-      publicPhone: value.publicPhone || null,
+      tradingName: value.tradingName.trim(),
+      description: value.description.trim(),
+      cancellationPolicy: value.cancellationPolicy.trim(),
+      publicEmail: value.publicEmail.trim() || null,
+      publicPhone: value.publicPhone.trim() || null,
       location: {
-        addressLine1: value.addressLine1,
-        addressLine2: value.addressLine2 || null,
-        suburb: value.suburb,
-        city: value.city,
-        province: value.province,
-        postalCode: value.postalCode,
+        addressLine1: value.addressLine1.trim(),
+        addressLine2: value.addressLine2.trim() || null,
+        suburb: value.suburb.trim(),
+        city: value.city.trim(),
+        province: value.province.trim(),
+        postalCode: value.postalCode.trim(),
         latitude: this.locationCoordinates()?.latitude ?? null,
         longitude: this.locationCoordinates()?.longitude ?? null,
       },
       concurrencyToken: this.concurrencyToken(),
     };
     this.http
-      .request<{ status: string; concurrencyToken: string }>(
+      .request<BusinessProfile>(
         this.concurrencyToken() ? 'PATCH' : 'POST',
         `${environment.apiUrl}/api/v1/professional/business`,
         { body },
       )
+      .pipe(finalize(() => this.saving.set(false)))
       .subscribe({
         next: (profile) => {
           this.status.set(profile.status);
+          this.staff.set(profile.staff);
           this.concurrencyToken.set(profile.concurrencyToken);
-          this.message.set('Profile saved.');
+          if (
+            Object.entries(this.form.getRawValue()).every(
+              ([key, current]) => current === value[key as keyof typeof value],
+            )
+          )
+            this.form.markAsPristine();
+          this.showNotice('success', 'Profile saved.');
         },
-        error: () => this.message.set('Unable to save the profile.'),
+        error: (error: HttpErrorResponse) =>
+          this.showError(
+            ...(error.status === 409
+              ? ['This profile changed since you opened it. Copy your edits, then reload the page and try again.']
+              : this.requestErrors(
+                  error,
+                  'The server couldn’t save your profile. Your edits are still here. Try again.',
+                )),
+          ),
       });
   }
 
   useCurrentLocation(): void {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      this.message.set('Location is not supported on this device.');
+      this.showError('Location is not supported on this device.');
       return;
     }
     this.locating.set(true);
-    this.message.set('Requesting the studio location…');
+    this.showNotice('info', 'Requesting the studio location…');
     navigator.geolocation.getCurrentPosition(
       (position) => {
         this.locationCoordinates.set({ latitude: position.coords.latitude, longitude: position.coords.longitude });
         this.locating.set(false);
-        this.message.set('Studio coordinates captured. Save the profile to apply them.');
+        this.showNotice('info', 'Studio coordinates captured. Save the profile to apply them.');
       },
       () => {
         this.locating.set(false);
-        this.message.set('Location permission was declined or the studio location could not be determined.');
+        this.showError('Location permission was declined or the studio location could not be determined.');
       },
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
     );
   }
 
   submitForReview(): void {
-    this.http.post<void>(`${environment.apiUrl}/api/v1/professional/business/submit`, {}).subscribe({
-      next: () => {
-        this.status.set('PendingReview');
-        this.message.set('Submitted for review.');
-      },
-      error: () => this.message.set('Complete and save the profile before submitting.'),
+    if (this.submitting() || this.saving()) return;
+
+    const value = this.form.getRawValue();
+    const required = {
+      tradingName: 'Trading name',
+      description: 'Description',
+      cancellationPolicy: 'Cancellation policy',
+      addressLine1: 'Address',
+      suburb: 'Suburb',
+      city: 'City',
+      province: 'Province',
+      postalCode: 'Postal code',
+    };
+    const messages = Object.entries(required)
+      .filter(([field]) => !value[field as keyof typeof required].trim())
+      .map(([, label]) => `${label} is required for review.`);
+    if (!value.publicEmail.trim() && !value.publicPhone.trim())
+      messages.push('Enter a public email address or phone number.');
+    if (messages.length || this.form.invalid) {
+      this.form.markAllAsTouched();
+      this.showError(...messages, ...this.draftFieldErrors());
+      return;
+    }
+    if (this.form.dirty || !this.concurrencyToken()) {
+      this.showError('Save your profile changes before submitting for review.');
+      return;
+    }
+
+    this.submitting.set(true);
+    this.notice.set(null);
+    this.http
+      .post<void>(`${environment.apiUrl}/api/v1/professional/business/submit`, {})
+      .pipe(finalize(() => this.submitting.set(false)))
+      .subscribe({
+        next: () => {
+          this.status.set('PendingReview');
+          this.showNotice('success', 'Submitted for review.');
+        },
+        error: (error: HttpErrorResponse) =>
+          this.showError(...this.requestErrors(error, 'The server couldn’t submit your profile. Try again.')),
+      });
+  }
+
+  async addPortfolioImage(input: HTMLInputElement): Promise<void> {
+    if (this.uploading()) return;
+    const file = input.files?.[0];
+    if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      this.showError('Choose a JPG, PNG or WebP image up to 5 MB.');
+      return;
+    }
+    if (!this.concurrencyToken()) {
+      this.showError('Save your studio draft before adding a portfolio image.');
+      return;
+    }
+    if (
+      this.portfolioForm.invalid ||
+      !this.portfolioForm.controls.altText.value.trim() ||
+      !Number.isInteger(this.portfolioForm.controls.displayOrder.value)
+    ) {
+      this.portfolioForm.markAllAsTouched();
+      const { altText, displayOrder, consentConfirmed, tags } = this.portfolioForm.controls;
+      const issues = [];
+      if (altText.invalid || !altText.value.trim()) issues.push('Enter an image description of up to 200 characters.');
+      if (displayOrder.invalid || !Number.isInteger(displayOrder.value))
+        issues.push('Enter an image position from 0 to 9.');
+      if (consentConfirmed.invalid) issues.push('Confirm that everyone shown consented to publication.');
+      if (tags.invalid) issues.push('Keep the tags to 320 characters in total.');
+      this.showError(...issues);
+      return;
+    }
+    const { tags, staffMemberId, ...metadata } = this.portfolioForm.getRawValue();
+    const imageTags = tags
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (imageTags.length > 8 || imageTags.some((tag) => tag.length > 40)) {
+      this.showError('Enter up to eight tags of 40 characters each.');
+      return;
+    }
+
+    this.uploading.set(true);
+    this.notice.set(null);
+    try {
+      const content = await this.readImage(file);
+      this.http
+        .post(`${environment.apiUrl}/api/v1/professional/portfolio-images/upload`, {
+          ...metadata,
+          altText: metadata.altText.trim(),
+          content,
+          staffMemberId: staffMemberId || null,
+          tags: imageTags,
+        })
+        .pipe(finalize(() => this.uploading.set(false)))
+        .subscribe({
+          next: () => {
+            input.value = '';
+            this.portfolioForm.reset();
+            this.showNotice('success', 'Portfolio image added.');
+            this.loadPortfolio();
+          },
+          error: (error: HttpErrorResponse) =>
+            this.showError(...this.requestErrors(error, 'The server couldn’t add the image. Try again.')),
+        });
+    } catch {
+      this.uploading.set(false);
+      this.showError('This file could not be read. Choose the image again.');
+    }
+  }
+
+  private readImage(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1]);
+      reader.onerror = () => reject(reader.error);
+      reader.onabort = () => reject(new Error('Image reading stopped.'));
+      reader.readAsDataURL(file);
     });
   }
 
-  addPortfolioImage(): void {
-    if (this.portfolioForm.invalid) {
-      this.portfolioForm.markAllAsTouched();
-      return;
-    }
-    this.http
-      .post(`${environment.apiUrl}/api/v1/professional/portfolio-images`, {
-        ...this.portfolioForm.getRawValue(),
-        staffMemberId: this.portfolioForm.controls.staffMemberId.value || null,
-        tags: this.portfolioForm.controls.tags.value
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean),
-      })
-      .subscribe({
-        next: () => {
-          this.portfolioForm.reset({ displayOrder: 0, consentConfirmed: false, staffMemberId: '', tags: '' });
-          this.message.set('Portfolio image added.');
-          this.loadPortfolio();
-        },
-        error: () => this.message.set('Unable to add the image. Use a unique position from 0 to 9.'),
-      });
+  private showNotice(kind: 'error' | 'success' | 'info', ...messages: string[]): void {
+    this.notice.set({ kind, messages });
+    if (kind !== 'info') requestAnimationFrame(() => void this.content()?.scrollToTop());
   }
+
+  private showError(...messages: string[]): void {
+    this.showNotice('error', ...messages);
+  }
+
+  private draftFieldErrors(): string[] {
+    const labels: Record<string, string> = {
+      tradingName: 'Trading name',
+      description: 'Description',
+      cancellationPolicy: 'Cancellation policy',
+      publicEmail: 'Public email address',
+      publicPhone: 'Public phone number',
+      addressLine1: 'Address',
+      addressLine2: 'Address line 2',
+      suburb: 'Suburb',
+      city: 'City',
+      province: 'Province',
+      postalCode: 'Postal code',
+    };
+    return Object.entries(this.form.controls).flatMap(([field, control]) => {
+      if (control.hasError('pattern')) return ['Enter a four-digit postal code.'];
+      if (control.hasError('email')) return ['Enter a valid public email address.'];
+      const maxLength = control.getError('maxlength')?.requiredLength;
+      return maxLength ? [`${labels[field]} must be ${maxLength} characters or fewer.`] : [];
+    });
+  }
+
+  private requestErrors(error: HttpErrorResponse, fallback: string): string[] {
+    if (error.status === 0) return ['Can’t connect to Glow. Check your internet connection and try again.'];
+    if (error.status === 401 || error.status === 403) return ['Sign in with your professional account to continue.'];
+    if (error.status === 413) return ['Choose an image up to 5 MB.'];
+    if (error.status === 429) return ['Too many requests. Wait a moment and try again.'];
+    const problem = error.error;
+    const messages = Object.values(problem?.errors ?? {})
+      .flat()
+      .filter((value) => typeof value === 'string');
+    return messages.length
+      ? messages
+      : [error.status === 400 && typeof problem?.detail === 'string' ? problem.detail : fallback];
+  }
+
   async deletePortfolioImage(image: PortfolioImage): Promise<void> {
     if (
       !(await this.confirmation.confirm(
@@ -238,10 +415,13 @@ export class ProfilePage {
       return;
     this.http.delete(`${environment.apiUrl}/api/v1/professional/portfolio-images/${image.id}`).subscribe({
       next: () => {
-        this.message.set('Portfolio image removed.');
+        this.showNotice('success', 'Portfolio image removed.');
         this.loadPortfolio();
       },
-      error: () => this.message.set('The portfolio image could not be removed.'),
+      error: (error: HttpErrorResponse) =>
+        this.showError(
+          ...this.requestErrors(error, 'The image could not be removed. Refresh the portfolio and try again.'),
+        ),
     });
   }
   confirmPortfolioConsent(image: PortfolioImage): void {
@@ -249,15 +429,22 @@ export class ProfilePage {
       .post(`${environment.apiUrl}/api/v1/professional/portfolio-images/${image.id}/confirm-consent`, {})
       .subscribe({
         next: () => {
-          this.message.set('Image consent confirmed.');
+          this.showNotice('success', 'Image consent confirmed.');
           this.loadPortfolio();
         },
-        error: () => this.message.set('Image consent could not be confirmed.'),
+        error: (error: HttpErrorResponse) =>
+          this.showError(
+            ...this.requestErrors(error, 'Image consent could not be confirmed. Refresh the portfolio and try again.'),
+          ),
       });
   }
   private loadPortfolio(): void {
-    this.http
-      .get<PortfolioImage[]>(`${environment.apiUrl}/api/v1/professional/portfolio-images`)
-      .subscribe({ next: (items) => this.portfolioImages.set(items), error: () => undefined });
+    this.http.get<PortfolioImage[]>(`${environment.apiUrl}/api/v1/professional/portfolio-images`).subscribe({
+      next: (items) => this.portfolioImages.set(items),
+      error: (error: HttpErrorResponse) =>
+        this.showError(
+          ...this.requestErrors(error, 'Your portfolio could not be loaded. Reload the page to try again.'),
+        ),
+    });
   }
 }

@@ -10,7 +10,7 @@
           (click)="galleryOpen.set(true)"
           aria-label="Open portfolio gallery"
         >
-          <img class="profile-hero__image" [src]="image.imageUrl" [alt]="image.altText" />
+          <img class="profile-hero__image" [appPortfolioImage]="image.imageUrl" [alt]="image.altText" />
         </button>
         <p class="profile-gallery__caption">
           {{ image.altText }} @if (image.tags?.length) { · {{ image.tags.join(' · ') }} }
@@ -27,7 +27,7 @@
             (click)="selectImage(index)"
             [attr.aria-label]="'Show ' + image.altText"
           >
-            <img [src]="image.imageUrl" alt="" loading="lazy" />
+            <img [appPortfolioImage]="image.imageUrl" alt="" loading="lazy" />
           </button>
           }
         </div>
@@ -150,7 +150,7 @@
             } @if (person.portfolioImages?.length) {
             <div class="profile-staff-work" [attr.aria-label]="'Work by ' + person.displayName">
               @for (image of person.portfolioImages.slice(0, 3); track image.id) {
-              <img [src]="image.imageUrl" [alt]="image.altText" loading="lazy" /> }
+              <img [appPortfolioImage]="image.imageUrl" [alt]="image.altText" loading="lazy" /> }
             </div>
             }
           </div>
@@ -322,7 +322,7 @@
         >
           ‹
         </button>
-        <img [src]="image.imageUrl" [alt]="image.altText" />
+        <img [appPortfolioImage]="image.imageUrl" [alt]="image.altText" />
         <button
           type="button"
           class="profile-gallery__nav profile-gallery__nav--next"
