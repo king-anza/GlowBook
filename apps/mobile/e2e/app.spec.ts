@@ -1232,8 +1232,6 @@ test('administrator prioritises safety cases and sees aggregate experience analy
   await expect(page.getByText('Lerato Beauty Studio').first()).toBeVisible();
   await expect(page.getByText('75%')).toBeVisible();
   await page.getByLabel('Required decision reason').fill('Registration and location evidence were verified.');
-  const dismiss = page.getByRole('button', { name: 'Dismiss' });
-  await dismiss.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-  await dismiss.click();
+  await page.getByRole('button', { name: 'Dismiss' }).press('Enter');
   await expect(page.getByText('Safety case updated and added to the audit history.')).toBeVisible();
 });
