@@ -16,6 +16,7 @@ describe('DashboardPage', () => {
     const http = TestBed.inject(HttpTestingController);
     const page = TestBed.createComponent(DashboardPage).componentInstance;
     http.expectOne(`${environment.apiUrl}/api/v1/professional/dashboard`).flush({
+      studioName: 'Glow Studio',
       approvalStatus: 'PendingReview',
       reviewReason: null,
       setupCompletedCount: 8,
@@ -38,9 +39,20 @@ describe('DashboardPage', () => {
         },
       ],
     });
+    expect(page.summary()?.studioName).toBe('Glow Studio');
     expect(page.setupProgress()).toBe(89);
     expect(page.summary()?.pendingBookingCount).toBe(2);
     expect(page.loading()).toBe(false);
+    page.ionViewWillEnter();
+    page.ionViewWillEnter();
+    http.expectOne(`${environment.apiUrl}/api/v1/professional/dashboard`).flush({
+      approvalStatus: 'NotStarted',
+      studioName: null,
+      setupCompletedCount: 1,
+      setupTotalCount: 9,
+    });
+    expect(page.summary()?.studioName).toBeNull();
+    expect(page.setupProgress()).toBe(11);
     http.verify();
   });
 });

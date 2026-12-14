@@ -22,6 +22,8 @@ This checklist tracks implementation against `docs/requirements.md`. A checked i
 
 ## Booking lifecycle
 
+- [ ] **P0 — Production booking receipt/account association (14 Dec 2026).** Owner reports notification emails but empty booking list and dashboard showing NotStarted/11%. CI #118 passed. Distinguish customer and owner email notices with booking reference; dashboard identifies the owner-linked studio, reloads on reentry and explains missing ownership instead of showing misleading zero metrics. Verify the actual email recipient, authenticated account, booking reference and production database ownership before closing. Do not reassign studio ownership without verification.
+
 - [ ] **P0 — Verify booking creation in production.** Reported customer booking requests do not appear in the studio owner's list. The previous screenshot showed customer API authorization failures; allow professional accounts to book as customers while retaining ownership restrictions. Add integration coverage for creation, personal list and receiving studio list. Confirm the actual production POST status and deployment before closing.
 
 - [ ] **P0 — Studio bookings fail to load in production (reported 14 Dec 2026).** Code changes: current Glow web origin allowed by API; professional booking page differentiates loading, empty, error and successful results, exposes retry and safe diagnostic references, and accepts numeric/string booking statuses. Verify CI, deployed API CORS and configuration, authenticated studio-owner list with real test bookings, and cross-studio access isolation before closing. Production host settings and database state remain to be checked.

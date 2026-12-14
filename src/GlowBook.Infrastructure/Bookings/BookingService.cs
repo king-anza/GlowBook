@@ -183,8 +183,10 @@ internal sealed class BookingService(GlowBookDbContext db, IAvailabilityService 
     {
         var state = eventType.Replace("Booking", string.Empty);
         return new() { Id = Guid.NewGuid(), RecipientUserId = recipientId, EventType = eventType,
-            Title = state == "Created" ? "New booking request" : $"Booking {state.ToLowerInvariant()}",
-            Message = state == "Created" ? "A booking request was created. Open bookings to review the details." : $"A booking was {state.ToLowerInvariant()}.",
+            Title = state == "Created" ? (professionalRecipient ? "New studio booking request" : "Your booking request was submitted") : $"Booking {state.ToLowerInvariant()}",
+            Message = state == "Created" ? (professionalRecipient
+                ? $"Your studio received a booking request. Open Studio > Booking requests using the account that owns this studio. Booking reference: {bookingId}."
+                : $"Your appointment request is pending. Open My bookings to see its status. Booking reference: {bookingId}.") : $"A booking was {state.ToLowerInvariant()}.",
             ActionUrl = $"{(professionalRecipient ? "/professional/bookings" : "/bookings")}?booking={bookingId}", SubjectType = "Booking", SubjectId = bookingId, CreatedAtUtc = DateTime.UtcNow };
     }
     private static AuditLog Audit(Guid actorId, string action, Guid bookingId, string? details) => new() { Id = Guid.NewGuid(), ActorUserId = actorId, Action = action, SubjectType = "Booking", SubjectId = bookingId, Details = details, OccurredAtUtc = DateTime.UtcNow };

@@ -426,9 +426,17 @@ public sealed class MvpJourneyTests
         Assert.Equal(personalAppointment.Id, Assert.Single(personalBookings!).Id);
         var unrelatedStudioBookings = await client.GetFromJsonAsync<List<BookingDto>>("/api/v1/professional/bookings");
         Assert.DoesNotContain(unrelatedStudioBookings!, x => x.Id == personalAppointment.Id);
+        var noStudio = await client.GetFromJsonAsync<ProfessionalDashboardDto>("/api/v1/professional/dashboard");
+        Assert.Equal("NotStarted", noStudio!.ApprovalStatus);
+        Assert.Null(noStudio.StudioName);
         Authorize(client, professionalToken);
         var receivedAppointments = await client.GetFromJsonAsync<List<BookingDto>>("/api/v1/professional/bookings");
         Assert.Contains(receivedAppointments!, x => x.Id == personalAppointment.Id && x.Status == BookingStatus.Pending);
+        var studioDashboard = await client.GetFromJsonAsync<ProfessionalDashboardDto>("/api/v1/professional/dashboard");
+        Assert.Equal(business.TradingName, studioDashboard!.StudioName);
+        Assert.Equal(1, studioDashboard.PendingBookingCount);
+        var studioNotices = await client.GetFromJsonAsync<NotificationPage>("/api/v1/notifications");
+        Assert.Contains(studioNotices!.Items, x => x.EventType == "BookingCreated" && x.ActionUrl == $"/professional/bookings?booking={personalAppointment.Id}");
 
         Authorize(client, customerToken);
         var customerBookings = await client.GetFromJsonAsync<List<BookingDto>>("/api/v1/bookings");

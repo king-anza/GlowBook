@@ -8,7 +8,7 @@
     <section class="page-heading dashboard__heading">
       <div>
         <p class="eyebrow">Your studio today</p>
-        <h1>Good to see you.</h1>
+        <h1>{{ summary()?.studioName || 'Good to see you.' }}</h1>
         <p>Focus on what needs your attention now.</p>
       </div>
       @if (summary()) {
@@ -19,7 +19,14 @@
     <app-feedback-banner tone="error" [message]="error()!" actionLabel="Try again" (action)="load()" /> } @if
     (loading()) {
     <section class="surface-card" role="status">Loading your studio day…</section>
-    } @else if (summary(); as item) { @if (item.approvalStatus === 'Rejected') {
+    } @else if (summary(); as item) { @if (item.approvalStatus === 'NotStarted') {
+    <app-empty-state
+      title="No studio linked to this account"
+      description="These are not booking statistics. Sign in with the account that owns your studio, or complete your studio setup."
+      actionLabel="Check your account"
+      actionLink="/account/profile"
+    />
+    } @else { @if (item.approvalStatus === 'Rejected') {
     <app-feedback-banner
       tone="error"
       title="Changes requested"
@@ -30,7 +37,7 @@
     <section class="dashboard__metrics" aria-label="Studio overview">
       <a routerLink="/professional/bookings"
         ><span>Today’s bookings</span><strong>{{ item.todayBookingCount }}</strong
-        ><small>{{ item.pendingBookingCount }} awaiting a decision</small></a
+        ><small>{{ item.pendingBookingCount }} pending requests across all dates</small></a
       >
       <a routerLink="/professional/calendar"
         ><span>Staff coverage</span><strong>{{ item.staffScheduledTodayCount }}/{{ item.activeStaffCount }}</strong
@@ -101,6 +108,6 @@
         >
       </aside>
     </section>
-    }
+    } }
   </main>
 </ion-content>

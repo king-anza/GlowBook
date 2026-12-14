@@ -21,6 +21,7 @@ interface DashboardBooking {
 }
 
 interface DashboardSummary {
+  studioName?: string | null;
   approvalStatus: string;
   reviewReason: string | null;
   setupCompletedCount: number;
@@ -54,6 +55,7 @@ export class DashboardPage {
   private readonly http = inject(HttpClient);
   readonly summary = signal<DashboardSummary | null>(null);
   readonly loading = signal(true);
+  private entered = false;
   readonly error = signal<string | null>(null);
   readonly setupProgress = computed(() => {
     const item = this.summary();
@@ -62,6 +64,11 @@ export class DashboardPage {
 
   constructor() {
     this.load();
+  }
+
+  ionViewWillEnter(): void {
+    if (this.entered) this.load();
+    this.entered = true;
   }
 
   load(): void {
@@ -73,6 +80,7 @@ export class DashboardPage {
         this.loading.set(false);
       },
       error: () => {
+        this.summary.set(null);
         this.error.set('We could not load your studio dashboard. Check your connection and try again.');
         this.loading.set(false);
       },

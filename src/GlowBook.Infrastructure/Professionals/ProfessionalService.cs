@@ -89,7 +89,7 @@ internal sealed class ProfessionalService(GlowBookDbContext db) : IProfessionalS
         var pendingApplications = await db.WorkspaceApplications.CountAsync(x => x.Opportunity.BusinessId == business.Id
             && (x.Status == GlowBook.Domain.Spaces.ApplicationStatus.Submitted || x.Status == GlowBook.Domain.Spaces.ApplicationStatus.Viewed), ct);
         return new(onboarding.ApprovalStatus, onboarding.ReviewReason, completed, 9, todayBookings.Length,
-            pendingBookings, activeStaffIds.Length, scheduledToday, publishedSpaces, pendingApplications, todayBookings);
+            pendingBookings, activeStaffIds.Length, scheduledToday, publishedSpaces, pendingApplications, todayBookings, business.TradingName);
     }
 
     public async Task<ProfessionalInsightsDto> InsightsAsync(Guid ownerId, int periodDays, CancellationToken ct)

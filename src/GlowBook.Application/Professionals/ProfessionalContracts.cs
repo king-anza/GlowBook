@@ -45,7 +45,8 @@ public sealed record ProfessionalDashboardDto(
     int StaffScheduledTodayCount,
     int PublishedSpaceCount,
     int PendingSpaceApplicationCount,
-    IReadOnlyCollection<ProfessionalDashboardBookingDto> TodayBookings);
+    IReadOnlyCollection<ProfessionalDashboardBookingDto> TodayBookings,
+    string? StudioName = null);
 public sealed record ProfessionalInsightPointDto(DateOnly Date, int BookingCount, int CompletedCount, int CancelledCount, int NoShowCount);
 public sealed record ProfessionalInsightsDto(
     int PeriodDays,
