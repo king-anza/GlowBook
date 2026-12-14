@@ -63,10 +63,8 @@
           }
         </div>
       </article>
-      } @empty {
-      @if (!loading() && !error()) {
+      } @if (!bookings().length && !loading() && !error()) {
       <div class="empty-state">No bookings yet. New client requests will appear here.</div>
-      }
       }
     </section>
     @if (message()) {

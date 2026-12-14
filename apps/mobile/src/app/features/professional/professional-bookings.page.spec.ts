@@ -22,7 +22,9 @@ describe('ProfessionalBookingsPage', () => {
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(ProfessionalBookingsPage);
-    return { fixture, page: fixture.componentInstance, http: TestBed.inject(HttpTestingController) };
+    const page = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    return { page, http };
   }
 
   it('loads appointments and normalizes numeric and string statuses', async () => {
@@ -44,12 +46,11 @@ describe('ProfessionalBookingsPage', () => {
 
   it('reports a failed request rather than an empty list and recovers on retry', async () => {
     const { page, http } = await setup();
-    http.expectOne(url).flush(
-      { traceId: '12345678-1234-1234-1234-123456789012' },
-      { status: 500, statusText: 'Server Error' },
-    );
+    const traceId = '12345678-1234-1234-1234-123456789012';
+    const request = http.expectOne(url);
+    request.flush({ traceId }, { status: 500, statusText: 'Server Error' });
     expect(page.error()).toContain('HTTP 500');
-    expect(page.error()).toContain('12345678-1234-1234-1234-123456789012');
+    expect(page.error()).toContain(traceId);
     expect(page.loading()).toBe(false);
     page.load();
     http.expectOne(url).flush([]);
