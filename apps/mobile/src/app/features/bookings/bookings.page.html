@@ -269,6 +269,7 @@
         >
       </article>
       } @empty {
+      @if (!error()) {
       <app-empty-state
         icon="calendar-outline"
         title="No bookings yet"
@@ -276,6 +277,7 @@
         actionLabel="Explore professionals"
         actionLink="/home"
       />
+      }
       }
     </section>
     } @if (message()) {

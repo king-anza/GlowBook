@@ -4,6 +4,9 @@ import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Rout
 import { IonApp, IonHeader, IonIcon, IonRouterOutlet, IonToolbar } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
+  alertCircleOutline,
+  checkmarkCircleOutline,
+  informationCircleOutline,
   calendarClearOutline,
   calendarOutline,
   businessOutline,
@@ -49,6 +52,9 @@ export class AppComponent {
   constructor() {
     void this.auth.restoreSession();
     addIcons({
+      alertCircleOutline,
+      checkmarkCircleOutline,
+      informationCircleOutline,
       searchOutline,
       shieldCheckmarkOutline,
       calendarClearOutline,
@@ -97,12 +103,18 @@ export class AppComponent {
     return section === 'discover'
       ? url === '/' || url.startsWith('/home') || url.startsWith('/businesses/') || url.startsWith('/book/')
       : section === 'bookings'
-        ? url.startsWith('/bookings')
+        ? url.startsWith('/bookings') || url.startsWith('/professional/bookings')
         : section === 'spaces'
           ? url.startsWith('/spaces')
           : section === 'account'
             ? url.startsWith('/auth') || url.startsWith('/account')
             : url.startsWith('/professional') || url.startsWith('/admin');
+  }
+
+  bookingDestination(): { label: string; route: string } {
+    if (this.auth.hasRole('Professional') && !this.auth.hasRole('Customer'))
+      return { label: 'Studio bookings', route: '/professional/bookings' };
+    return { label: 'My bookings', route: '/bookings' };
   }
 
   workspace(): { label: string; route: string; icon: string } | null {

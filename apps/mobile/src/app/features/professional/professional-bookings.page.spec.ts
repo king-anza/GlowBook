@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { environment } from '../../../environments/environment';
+import { ConfirmationService } from '../../core/ui/confirmation.service';
 
 import { ProfessionalBookingsPage } from './professional-bookings.page';
 
@@ -13,7 +14,12 @@ describe('ProfessionalBookingsPage', () => {
   async function setup() {
     await TestBed.configureTestingModule({
       imports: [ProfessionalBookingsPage],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ConfirmationService, useValue: { confirm: vi.fn() } },
+      ],
     }).compileComponents();
     const fixture = TestBed.createComponent(ProfessionalBookingsPage);
     return { fixture, page: fixture.componentInstance, http: TestBed.inject(HttpTestingController) };
@@ -23,8 +29,11 @@ describe('ProfessionalBookingsPage', () => {
     const { page, http } = await setup();
     expect(page.loading()).toBe(true);
     const booking = {
-      id: 'one', serviceName: 'Braids', staffName: 'Nomsa',
-      startUtc: '2026-12-15T09:00:00Z', concurrencyToken: 'version',
+      id: 'one',
+      serviceName: 'Braids',
+      staffName: 'Nomsa',
+      startUtc: '2026-12-15T09:00:00Z',
+      concurrencyToken: 'version',
     };
     http.expectOne(url).flush([{ ...booking, status: 0 }, { ...booking, id: 'two', status: 'Confirmed' }]);
     expect(page.bookings().map((item) => item.status)).toEqual(['Pending', 'Confirmed']);
@@ -35,8 +44,10 @@ describe('ProfessionalBookingsPage', () => {
 
   it('reports a failed request rather than an empty list and recovers on retry', async () => {
     const { page, http } = await setup();
-    http.expectOne(url).flush({ traceId: '12345678-1234-1234-1234-123456789012' },
-      { status: 500, statusText: 'Server Error' });
+    http.expectOne(url).flush(
+      { traceId: '12345678-1234-1234-1234-123456789012' },
+      { status: 500, statusText: 'Server Error' },
+    );
     expect(page.error()).toContain('HTTP 500');
     expect(page.error()).toContain('12345678-1234-1234-1234-123456789012');
     expect(page.loading()).toBe(false);

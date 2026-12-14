@@ -11,12 +11,13 @@
     </section>
     @if (error()) {
     <app-feedback-banner tone="error" [message]="error()!" actionLabel="Retry" (action)="load()" />
-    }
-    @if (loading()) {
+    } @if (loading()) {
     <p role="status" aria-live="polite">Loading studio bookings…</p>
     }
     <section class="card-grid" [attr.aria-busy]="loading()">
-      <ion-button fill="outline" size="small" [disabled]="loading() || !!busyId()" (click)="load()">Refresh bookings</ion-button>
+      <ion-button fill="outline" size="small" [disabled]="loading() || !!busyId()" (click)="load()"
+        >Refresh bookings</ion-button
+      >
       @for (booking of bookings(); track booking.id) {
       <article class="surface-card booking-card" [class.notification-target]="highlightedId === booking.id">
         <div class="booking-card__top">

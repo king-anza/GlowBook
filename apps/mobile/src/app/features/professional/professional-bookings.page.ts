@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { IonButton, IonContent, IonHeader, IonTitle, IonToolbar } from '@ionic/angular';
@@ -26,7 +26,16 @@ const bookingStatuses = ['Pending', 'Confirmed', 'Rejected', 'Cancelled', 'Compl
 @Component({
   selector: 'app-professional-bookings',
   templateUrl: './professional-bookings.page.html',
-  imports: [DatePipe, IonHeader, IonToolbar, IonTitle, IonContent, IonButton, FeedbackBannerComponent, ProfessionalNavComponent],
+  imports: [
+    DatePipe,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonContent,
+    IonButton,
+    FeedbackBannerComponent,
+    ProfessionalNavComponent,
+  ],
 })
 export class ProfessionalBookingsPage {
   private readonly http = inject(HttpClient);
@@ -86,7 +95,9 @@ export class ProfessionalBookingsPage {
           this.load();
         },
         error: (error: HttpErrorResponse) => {
-          this.error.set(error.status === 409 ? 'The booking changed. Refresh and try again.' : this.describeError(error));
+          this.error.set(
+            error.status === 409 ? 'The booking changed. Refresh and try again.' : this.describeError(error),
+          );
           this.busyId.set(null);
         },
       });
@@ -97,10 +108,12 @@ export class ProfessionalBookingsPage {
     this.error.set(null);
     this.http.get<BookingResponse[]>(`${environment.apiUrl}/api/v1/professional/bookings`).subscribe({
       next: (items) => {
-        this.bookings.set(items.map((item) => ({
-          ...item,
-          status: typeof item.status === 'number' ? bookingStatuses[item.status] ?? 'Unknown' : item.status,
-        })));
+        this.bookings.set(
+          items.map((item) => ({
+            ...item,
+            status: typeof item.status === 'number' ? (bookingStatuses[item.status] ?? 'Unknown') : item.status,
+          })),
+        );
         this.loading.set(false);
       },
       error: (error: HttpErrorResponse) => {

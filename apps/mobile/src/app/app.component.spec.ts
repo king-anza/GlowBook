@@ -15,5 +15,11 @@ describe('AppComponent', () => {
     const fixture = TestBed.createComponent(AppComponent);
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
+    const role = vi.spyOn(app.auth, 'hasRole');
+    role.mockImplementation((name) => name === 'Professional');
+    expect(app.bookingDestination().route).toBe('/professional/bookings');
+    role.mockImplementation((name) => name === 'Customer');
+    expect(app.bookingDestination().route).toBe('/bookings');
+    role.mockRestore();
   });
 });
