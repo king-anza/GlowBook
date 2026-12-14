@@ -983,10 +983,11 @@ test('creates a professional profile, service, pricing, and availability', async
     (element as HTMLElement & { value: unknown }).value = value;
     element.dispatchEvent(new CustomEvent('ionChange', { detail: { value } }));
   }, 'Gauteng');
-  await page.getByLabel('Postal code').fill('abc');
+  const postalCode = page.getByLabel('Postal code').and(page.locator('input:not([disabled])'));
+  await postalCode.fill('abc');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(error).toContainText('Enter a four-digit postal code.');
-  await page.getByLabel('Postal code').fill('2196');
+  await postalCode.fill('2196');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Profile saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Submit for review' }).click();
@@ -1079,7 +1080,7 @@ test('confirms, completes, cancels, and reviews bookings', async ({ page }) => {
   await professionalPage.getByRole('button', { name: 'Confirm' }).click();
   await expect(professionalPage.getByRole('button', { name: 'Complete' })).toBeVisible();
   await professionalPage.getByRole('button', { name: 'Complete' }).click();
-  await expect(professionalPage.getByText('Completed')).toBeVisible();
+  await expect(professionalPage.getByText('Completed', { exact: true })).toBeVisible();
 
   await page.goto('/bookings');
   const customerPage = page.locator('app-bookings');
