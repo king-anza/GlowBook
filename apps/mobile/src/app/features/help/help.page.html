@@ -30,6 +30,31 @@
       </button>
       }
     </nav>
+    @if (selectedTopic() === 'all' || selectedTopic() === 'bookings') {
+    <section class="surface-card manual-card">
+      <div>
+        <h2>Customer user manual</h2>
+        <p>Find a studio, request a time and manage your appointments.</p>
+      </div>
+      <div class="contact-actions">
+        <a class="button-link" href="assets/guides/glow-customer-user-manual.pdf" download
+          >Download customer user manual (PDF)</a
+        >
+      </div>
+    </section>
+    } @if (selectedTopic() === 'all' || selectedTopic() === 'professional') {
+    <section class="surface-card manual-card">
+      <div>
+        <h2>Studio professional user manual</h2>
+        <p>Set up your studio, handle bookings and use professional tools like Glow Spaces.</p>
+      </div>
+      <div class="contact-actions">
+        <a class="button-link" href="assets/guides/glow-studio-user-manual.pdf" download
+          >Download studio user manual (PDF)</a
+        >
+      </div>
+    </section>
+    }
     <section class="help-results" aria-live="polite">
       @for (article of filtered(); track article.id) {
       <details class="surface-card" [id]="article.id" [open]="selectedTopic() === article.topic">
