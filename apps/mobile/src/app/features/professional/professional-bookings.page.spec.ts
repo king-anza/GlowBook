@@ -37,14 +37,18 @@ describe('ProfessionalBookingsPage', () => {
       startUtc: '2026-12-15T09:00:00Z',
       concurrencyToken: 'version',
     };
-    http.expectOne(url).flush([{ ...booking, status: 0 }, { ...booking, id: 'two', status: 'Confirmed' }]);
-    expect(page.bookings().map((item) => item.status)).toEqual(['Pending', 'Confirmed']);
+    const pending = { ...booking, status: 0 };
+    const confirmed = { ...booking, id: 'two', status: 'Confirmed' };
+    const request = http.expectOne(url);
+    request.flush([pending, confirmed]);
+    const statuses = page.bookings().map((item) => item.status);
+    expect(statuses).toEqual(['Pending', 'Confirmed']);
     expect(page.loading()).toBe(false);
     expect(page.error()).toBeNull();
     http.verify();
   });
 
-  it('reports a failed request rather than an empty list and recovers on retry', async () => {
+  it('reports a failed request and recovers on retry', async () => {
     const { page, http } = await setup();
     const traceId = '12345678-1234-1234-1234-123456789012';
     const request = http.expectOne(url);
@@ -61,7 +65,8 @@ describe('ProfessionalBookingsPage', () => {
 
   it('shows a permission error and does not retry automatically', async () => {
     const { page, http } = await setup();
-    http.expectOne(url).flush({}, { status: 403, statusText: 'Forbidden' });
+    const request = http.expectOne(url);
+    request.flush({}, { status: 403, statusText: 'Forbidden' });
     expect(page.error()).toContain('permission');
     expect(page.loading()).toBe(false);
     http.verify();
