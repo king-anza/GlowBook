@@ -37,10 +37,10 @@
       ><ion-icon name="compass-outline" aria-hidden="true" />Discover</a
     >
     <a
-      routerLink="/bookings"
+      [routerLink]="bookingDestination().route"
       [class.active]="isActive('bookings')"
       [attr.aria-current]="isActive('bookings') ? 'page' : null"
-      ><ion-icon name="calendar-outline" aria-hidden="true" />My bookings</a
+      ><ion-icon name="calendar-outline" aria-hidden="true" />{{ bookingDestination().label }}</a
     >
     <a routerLink="/spaces" [class.active]="isActive('spaces')" [attr.aria-current]="isActive('spaces') ? 'page' : null"
       ><ion-icon name="business-outline" aria-hidden="true" />Spaces</a

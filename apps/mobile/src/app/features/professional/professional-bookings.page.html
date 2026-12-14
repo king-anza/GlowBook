@@ -9,7 +9,15 @@
       <h1>Client appointments</h1>
       <p>Respond quickly, keep statuses accurate and give every client a polished experience.</p>
     </section>
-    <section class="card-grid">
+    @if (error()) {
+    <app-feedback-banner tone="error" [message]="error()!" actionLabel="Retry" (action)="load()" />
+    } @if (loading()) {
+    <p role="status" aria-live="polite">Loading studio bookings…</p>
+    }
+    <section class="card-grid" [attr.aria-busy]="loading()">
+      <ion-button fill="outline" size="small" [disabled]="loading() || !!busyId()" (click)="load()"
+        >Refresh bookings</ion-button
+      >
       @for (booking of bookings(); track booking.id) {
       <article class="surface-card booking-card" [class.notification-target]="highlightedId === booking.id">
         <div class="booking-card__top">
@@ -24,38 +32,38 @@
         </p>
         <div class="action-row">
           @if (booking.status === 'Pending') {
-          <ion-button size="small" [disabled]="busyId() === booking.id" (click)="act(booking, 'confirm')"
+          <ion-button size="small" [disabled]="loading() || !!busyId()" (click)="act(booking, 'confirm')"
             >Confirm</ion-button
           ><ion-button
             size="small"
             color="danger"
             fill="outline"
-            [disabled]="busyId() === booking.id"
+            [disabled]="loading() || !!busyId()"
             (click)="act(booking, 'reject')"
             >Reject</ion-button
           >
           } @if (booking.status === 'Confirmed') {
-          <ion-button size="small" [disabled]="busyId() === booking.id" (click)="act(booking, 'complete')"
+          <ion-button size="small" [disabled]="loading() || !!busyId()" (click)="act(booking, 'complete')"
             >Complete</ion-button
           ><ion-button
             size="small"
             color="medium"
             fill="outline"
-            [disabled]="busyId() === booking.id"
+            [disabled]="loading() || !!busyId()"
             (click)="act(booking, 'no-show')"
             >No-show</ion-button
           ><ion-button
             size="small"
             color="danger"
             fill="outline"
-            [disabled]="busyId() === booking.id"
+            [disabled]="loading() || !!busyId()"
             (click)="act(booking, 'cancel')"
             >Cancel</ion-button
           >
           }
         </div>
       </article>
-      } @empty {
+      } @if (!bookings().length && !loading() && !error()) {
       <div class="empty-state">No bookings yet. New client requests will appear here.</div>
       }
     </section>

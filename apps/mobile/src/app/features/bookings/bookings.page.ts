@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -234,8 +234,14 @@ export class BookingsPage {
         this.bookings.set(items);
         this.loading.set(false);
       },
-      error: () => {
-        this.error.set('Your bookings could not be loaded. Please try again.');
+      error: (error: HttpErrorResponse) => {
+        const message =
+          error.status === 403
+            ? 'This account cannot access customer bookings. For studio appointments, open Studio bookings.'
+            : error.status === 401
+              ? 'Sign in again to view your bookings.'
+              : 'Your bookings could not be loaded. Please try again.';
+        this.error.set(message);
         this.loading.set(false);
       },
     });
@@ -344,13 +350,16 @@ export class BookingsPage {
     };
   }
   private loadReviews(): void {
-    this.http.get<Review[]>(`${environment.apiUrl}/api/v1/reviews`).subscribe((items) => {
-      this.reviews.set(items);
-      for (const item of items) {
-        this.reviewRatings[item.id] = item.rating;
-        this.reviewComments[item.id] = item.comment ?? '';
-        this.reviewRecommendations[item.id] = item.wouldBookAgain ?? null;
-      }
+    this.http.get<Review[]>(`${environment.apiUrl}/api/v1/reviews`).subscribe({
+      next: (items) => {
+        this.reviews.set(items);
+        for (const item of items) {
+          this.reviewRatings[item.id] = item.rating;
+          this.reviewComments[item.id] = item.comment ?? '';
+          this.reviewRecommendations[item.id] = item.wouldBookAgain ?? null;
+        }
+      },
+      error: () => undefined,
     });
   }
   private loadSurveys(): void {

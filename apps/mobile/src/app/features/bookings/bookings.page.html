@@ -268,7 +268,7 @@
           >Report a booking problem</a
         >
       </article>
-      } @empty {
+      } @if (!bookings().length && !error()) {
       <app-empty-state
         icon="calendar-outline"
         title="No bookings yet"
