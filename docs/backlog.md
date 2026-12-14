@@ -22,6 +22,9 @@ This checklist tracks implementation against `docs/requirements.md`. A checked i
 
 ## Booking lifecycle
 
+- [ ] **P0 — Studio bookings fail to load in production (reported 14 Dec 2026).** Code changes: current Glow web origin allowed by API; professional booking page differentiates loading, empty, error and successful results, exposes retry and safe diagnostic references, and accepts numeric/string booking statuses. Verify CI, deployed API CORS and configuration, authenticated studio-owner list with real test bookings, and cross-studio access isolation before closing. Production host settings and database state remain to be checked.
+
+
 - [x] Concurrency-safe booking creation and idempotency
 - [x] Customer and professional booking lists
 - [x] Confirmation, rejection, cancellation, completion and no-show transitions

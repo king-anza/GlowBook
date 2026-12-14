@@ -1,0 +1,57 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import { environment } from '../../../environments/environment';
+
+import { ProfessionalBookingsPage } from './professional-bookings.page';
+
+describe('ProfessionalBookingsPage', () => {
+  const url = `${environment.apiUrl}/api/v1/professional/bookings`;
+
+  async function setup() {
+    await TestBed.configureTestingModule({
+      imports: [ProfessionalBookingsPage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ProfessionalBookingsPage);
+    return { fixture, page: fixture.componentInstance, http: TestBed.inject(HttpTestingController) };
+  }
+
+  it('loads appointments and normalizes numeric and string statuses', async () => {
+    const { page, http } = await setup();
+    expect(page.loading()).toBe(true);
+    const booking = {
+      id: 'one', serviceName: 'Braids', staffName: 'Nomsa',
+      startUtc: '2026-12-15T09:00:00Z', concurrencyToken: 'version',
+    };
+    http.expectOne(url).flush([{ ...booking, status: 0 }, { ...booking, id: 'two', status: 'Confirmed' }]);
+    expect(page.bookings().map((item) => item.status)).toEqual(['Pending', 'Confirmed']);
+    expect(page.loading()).toBe(false);
+    expect(page.error()).toBeNull();
+    http.verify();
+  });
+
+  it('reports a failed request rather than an empty list and recovers on retry', async () => {
+    const { page, http } = await setup();
+    http.expectOne(url).flush({ traceId: '12345678-1234-1234-1234-123456789012' },
+      { status: 500, statusText: 'Server Error' });
+    expect(page.error()).toContain('HTTP 500');
+    expect(page.error()).toContain('12345678-1234-1234-1234-123456789012');
+    expect(page.loading()).toBe(false);
+    page.load();
+    http.expectOne(url).flush([]);
+    expect(page.error()).toBeNull();
+    expect(page.bookings()).toEqual([]);
+    http.verify();
+  });
+
+  it('shows a permission error and does not retry automatically', async () => {
+    const { page, http } = await setup();
+    http.expectOne(url).flush({}, { status: 403, statusText: 'Forbidden' });
+    expect(page.error()).toContain('permission');
+    expect(page.loading()).toBe(false);
+    http.verify();
+  });
+});

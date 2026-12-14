@@ -43,6 +43,7 @@ public sealed class HealthEndpointTests : IClassFixture<HealthEndpointTests.Test
 
     [Theory]
     [InlineData("/api/v1/bookings")]
+    [InlineData("/api/v1/professional/bookings")]
     [InlineData("/api/v1/admin/users")]
     [InlineData("/api/v1/admin/audit-logs")]
     [InlineData("/api/v1/me/data")]
@@ -52,6 +53,20 @@ public sealed class HealthEndpointTests : IClassFixture<HealthEndpointTests.Test
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         Assert.Contains("traceId", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task StudioBookingPreflightAllowsTheCurrentGlowOrigin()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/api/v1/professional/bookings");
+        request.Headers.Add("Origin", "https://glow.lunamaygroup.co.za");
+        request.Headers.Add("Access-Control-Request-Method", "GET");
+        request.Headers.Add("Access-Control-Request-Headers", "authorization");
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal("https://glow.lunamaygroup.co.za", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+        Assert.Contains("authorization", string.Join(",", response.Headers.GetValues("Access-Control-Allow-Headers")), StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed record HealthResponse(string Status);

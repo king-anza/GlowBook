@@ -87,7 +87,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 builder.Services.AddAuthorization();
 var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 var allowedOrigins = configuredOrigins
-    .Concat(["https://localhost", "capacitor://localhost", "ionic://localhost"])
+    .Concat(["https://glow.lunamaygroup.co.za", "https://localhost", "capacitor://localhost", "ionic://localhost"])
     .Distinct(StringComparer.OrdinalIgnoreCase)
     .ToArray();
 builder.Services.AddCors(options => options.AddPolicy("mobile", policy =>
