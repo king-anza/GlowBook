@@ -58,6 +58,7 @@ A beauty professional can:
 - Add availability exceptions and block time
 - View and manage bookings
 - Confirm, reject, cancel, complete, or mark bookings as no-shows
+- Request and manage personal appointments as a customer, separately from studio booking requests
 
 A professional must be approved by an administrator before appearing
 in public discovery results.

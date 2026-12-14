@@ -75,7 +75,12 @@ describe('BookPage', () => {
     expect(booking.request.body.offeringId).toBe('offering-1');
     expect(booking.request.body.addOnIds).toEqual([]);
     expect(booking.request.body.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i);
-    booking.flush({});
+    booking.flush({}, { status: 403, statusText: 'Forbidden' });
+    expect(page.error()).toContain('account permissions');
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+
+    page.book(slot);
+    http.expectOne(`${environment.apiUrl}/api/v1/bookings`).flush({});
     expect(router.navigateByUrl).toHaveBeenCalledWith('/bookings');
     TestBed.inject(NetworkStatusService).online.set(false);
     page.book(slot);

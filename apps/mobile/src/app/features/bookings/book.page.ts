@@ -291,7 +291,19 @@ export class BookPage {
           );
           return;
         }
-        this.error.set('That time has just become unavailable. Choose another available time.');
+        if (error.status === 401) {
+          this.error.set('Sign in again before requesting your appointment.');
+          return;
+        }
+        if (error.status === 403) {
+          this.error.set('This account cannot request appointments. Check your account permissions.');
+          return;
+        }
+        if (error.status !== 409) {
+          this.error.set('Your appointment could not be requested. Please try again.');
+          return;
+        }
+        this.error.set('That time is no longer available or the service is not bookable. Choose another time.');
         this.selectedSlot.set(null);
         this.loadAvailability();
       },

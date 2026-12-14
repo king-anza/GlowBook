@@ -35,7 +35,7 @@ public sealed class MvpJourneyTests
         const string password = "ValidPass!123";
         await RegisterAsync(client, "professional@example.test", password, "Professional", true);
         await RegisterAsync(client, "customer@example.test", password, "Customer", false);
-        await RegisterAsync(client, "intruder@example.test", password, "Intruder", false);
+        await RegisterAsync(client, "intruder@example.test", password, "Intruder", true);
         var duplicate = await client.PostAsJsonAsync("/api/v1/auth/register/customer", new { email = "customer@example.test", password, displayName = "Duplicate", acceptTerms = true, confirmMinimumAge = true });
         var duplicateBody = await duplicate.Content.ReadAsStringAsync();
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, duplicate.StatusCode);
@@ -416,6 +416,20 @@ public sealed class MvpJourneyTests
         Assert.Equal(GlowBook.Domain.Bookings.WaitlistStatus.Notified, Assert.Single(waitlistAfterOpening!).Status);
         var openingNotifications = await client.GetFromJsonAsync<NotificationPage>("/api/v1/notifications");
         Assert.Contains(openingNotifications!.Items, x => x.EventType == "WaitlistOpening" && x.ActionUrl.Contains(waitlist.Id.ToString()));
+        // A professional-only account must be able to book as a customer without accessing another studio's private data.
+        var personalAppointment = await PostAsync<BookingDto>(client, "/api/v1/bookings", new
+        {
+            offeringId = offering.Id, startUtc = slots[1].StartUtc, idempotencyKey = "professional-personal-booking"
+        });
+        Assert.Equal(BookingStatus.Pending, personalAppointment.Status);
+        var personalBookings = await client.GetFromJsonAsync<List<BookingDto>>("/api/v1/bookings");
+        Assert.Equal(personalAppointment.Id, Assert.Single(personalBookings!).Id);
+        var unrelatedStudioBookings = await client.GetFromJsonAsync<List<BookingDto>>("/api/v1/professional/bookings");
+        Assert.DoesNotContain(unrelatedStudioBookings!, x => x.Id == personalAppointment.Id);
+        Authorize(client, professionalToken);
+        var receivedAppointments = await client.GetFromJsonAsync<List<BookingDto>>("/api/v1/professional/bookings");
+        Assert.Contains(receivedAppointments!, x => x.Id == personalAppointment.Id && x.Status == BookingStatus.Pending);
+
         Authorize(client, customerToken);
         var customerBookings = await client.GetFromJsonAsync<List<BookingDto>>("/api/v1/bookings");
         Assert.Contains(customerBookings!, x => x.Id == second.Id && x.Status == BookingStatus.Cancelled);
@@ -431,7 +445,7 @@ public sealed class MvpJourneyTests
 
     private static async Task ResetDatabaseAsync(IServiceProvider services) { await using var scope = services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<GlowBookDbContext>(); await db.Database.EnsureDeletedAsync(); await db.Database.MigrateAsync(); }
     private static async Task RegisterAsync(HttpClient client, string email, string password, string name, bool professional) { var response = await client.PostAsJsonAsync($"/api/v1/auth/register/{(professional ? "professional" : "customer")}", new { email, password, displayName = name, acceptTerms = true, confirmMinimumAge = true }); await SuccessAsync(Task.FromResult(response)); }
-    private static async Task ConfirmEmailsAndCreateAdminAsync(IServiceProvider services, string password) { await using var scope = services.CreateAsyncScope(); var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(); foreach (var email in new[] { "professional@example.test", "customer@example.test", "intruder@example.test" }) { var user = await users.FindByEmailAsync(email); Assert.NotNull(user); user.EmailConfirmed = true; Assert.True((await users.UpdateAsync(user)).Succeeded); if (email == "intruder@example.test") Assert.True((await users.AddToRoleAsync(user, "Professional")).Succeeded); } var admin = new ApplicationUser { Id = Guid.NewGuid(), UserName = "admin@example.test", Email = "admin@example.test", EmailConfirmed = true, DisplayName = "Admin", AccountStatus = "Active", TermsVersion = "test", TermsAcceptedAtUtc = DateTime.UtcNow, PrivacyNoticeVersion = "test", PrivacyNoticeAcceptedAtUtc = DateTime.UtcNow, CreatedAtUtc = DateTime.UtcNow }; Assert.True((await users.CreateAsync(admin, password)).Succeeded); Assert.True((await users.AddToRoleAsync(admin, "Admin")).Succeeded); }
+    private static async Task ConfirmEmailsAndCreateAdminAsync(IServiceProvider services, string password) { await using var scope = services.CreateAsyncScope(); var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(); foreach (var email in new[] { "professional@example.test", "customer@example.test", "intruder@example.test" }) { var user = await users.FindByEmailAsync(email); Assert.NotNull(user); user.EmailConfirmed = true; Assert.True((await users.UpdateAsync(user)).Succeeded); } var admin = new ApplicationUser { Id = Guid.NewGuid(), UserName = "admin@example.test", Email = "admin@example.test", EmailConfirmed = true, DisplayName = "Admin", AccountStatus = "Active", TermsVersion = "test", TermsAcceptedAtUtc = DateTime.UtcNow, PrivacyNoticeVersion = "test", PrivacyNoticeAcceptedAtUtc = DateTime.UtcNow, CreatedAtUtc = DateTime.UtcNow }; Assert.True((await users.CreateAsync(admin, password)).Succeeded); Assert.True((await users.AddToRoleAsync(admin, "Admin")).Succeeded); }
     private static async Task<string> LoginAsync(HttpClient client, string email, string password) { var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password }); await SuccessAsync(Task.FromResult(response)); return (await response.Content.ReadFromJsonAsync<AuthTokens>())!.AccessToken; }
     private static void Authorize(HttpClient client, string token) => client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     private static async Task<T> PostAsync<T>(HttpClient client, string path, object body) { var response = await client.PostAsJsonAsync(path, body); await SuccessAsync(Task.FromResult(response)); return (await response.Content.ReadFromJsonAsync<T>())!; }
