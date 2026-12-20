@@ -13,7 +13,7 @@ using GlowBook.Application.Commercial;
 using GlowBook.Application.Discovery;
 using GlowBook.Domain.Bookings;
 using GlowBook.Domain.Operations;
-using Microsoft.AspNetCore.Hosting;
+using GlowBook.Infrastructure.Operations;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -37,12 +37,11 @@ public sealed class MvpJourneyTests
         var reviewMail = new RecordingEmailClient();
         using var reviewHost = factory.WithWebHostBuilder(builder =>
         {
-            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["Smtp:Host"] = "unused.example.test" }));
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IEmailClient>();
                 services.AddSingleton<IEmailClient>(reviewMail);
+                services.AddSingleton<NotificationDispatcher>();
             });
         });
         await ResetDatabaseAsync(reviewHost.Services);
@@ -179,10 +178,20 @@ public sealed class MvpJourneyTests
         Assert.Equal(System.Net.HttpStatusCode.Conflict,
             (await client.PostAsJsonAsync("/api/v1/professional/business/submit", new { })).StatusCode);
 
-        var mailDeadline = DateTime.UtcNow.AddSeconds(25);
-        while (reviewMail.Messages.Count(x => x.Subject.StartsWith("Studio", StringComparison.Ordinal)) < 4
-            && DateTime.UtcNow < mailDeadline)
-            await Task.Delay(100);
+        Guid[] reviewNotificationIds;
+        using (var scope = reviewHost.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GlowBookDbContext>();
+            reviewNotificationIds = await db.Notifications.Where(x => x.SubjectId == business.Id
+                && x.EventType.StartsWith("StudioReview")).Select(x => x.Id).ToArrayAsync();
+        }
+        Assert.Equal(6, reviewNotificationIds.Length);
+        var dispatcher = reviewHost.Services.GetRequiredService<NotificationDispatcher>();
+        await Task.WhenAll(reviewNotificationIds.SelectMany(id => new[]
+        {
+            dispatcher.DispatchStudioReviewAsync(id, CancellationToken.None),
+            dispatcher.DispatchStudioReviewAsync(id, CancellationToken.None)
+        }));
         Assert.Single(reviewMail.Messages, x => x.Recipient == "admin@example.test" && x.Subject == "Studio awaiting review");
         Assert.Single(reviewMail.Messages, x => x.Recipient == "professional@example.test" && x.Subject == "Studio submitted for review");
         Assert.Single(reviewMail.Messages, x => x.Recipient == "professional@example.test" && x.Subject == "Studio approved");

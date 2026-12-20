@@ -62,7 +62,7 @@ internal sealed class NotificationDispatcher(IServiceScopeFactory scopes, IEmail
         catch (Exception exception) { logger.LogError(exception, "Notification dispatch cycle failed"); }
     }
 
-    private async Task DispatchStudioReviewAsync(Guid notificationId, CancellationToken ct)
+    internal async Task DispatchStudioReviewAsync(Guid notificationId, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GlowBookDbContext>();
