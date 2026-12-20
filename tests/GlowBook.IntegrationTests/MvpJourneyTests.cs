@@ -137,8 +137,8 @@ public sealed class MvpJourneyTests
         Assert.DoesNotContain(unrelatedInbox!.Items, x => x.EventType.StartsWith("StudioReview"));
 
         Authorize(client, adminToken);
-        var pending = await client.GetFromJsonAsync<BusinessDto[]>("/api/v1/admin/businesses/pending");
-        Assert.Contains(pending!, x => x.Id == business.Id);
+        var pendingStudioReviews = await client.GetFromJsonAsync<BusinessDto[]>("/api/v1/admin/businesses/pending");
+        Assert.Contains(pendingStudioReviews!, x => x.Id == business.Id);
         var adminInbox = await client.GetFromJsonAsync<NotificationPage>("/api/v1/notifications");
         Assert.Single(adminInbox!.Items, x => x.EventType == "StudioReviewAdminAlert");
         using (var scope = reviewHost.Services.CreateScope())
