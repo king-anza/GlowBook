@@ -205,7 +205,7 @@ No GROW or VOICE implementation begins until UI-000 is complete. Do not merge or
 
 ## G1 — Trust and price clarity
 
-- [ ] **GROW-001: Complete price breakdown** — Show service price, add-ons, estimated extras, deposit policy, cancellation terms and final estimated total before confirmation. Do not collect payment.
+- [x] **GROW-001: Complete price breakdown** — Show service price, add-ons, estimated extras, deposit policy, cancellation terms and final estimated total before confirmation. Do not collect payment. Verified locally with booking quote/submission tests and the Cloudflare production build; hosted verification remains separate.
 - [ ] **GROW-002: Verified photo reviews** — Completed-booking customers can attach moderated result photos; label verified reviews and support report/removal.
 - [ ] **GROW-003: Rich provider portfolios** — Managed uploads, captions, service/style tags, compression, moderation and privacy-safe deletion.
 

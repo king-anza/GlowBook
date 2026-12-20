@@ -28,7 +28,7 @@ describe('BookPage', () => {
                 service: 'Silk press',
                 professional: 'Customer Test',
                 duration: '30',
-                price: '350',
+                price: '340',
               }),
             },
           },
@@ -57,10 +57,10 @@ describe('BookPage', () => {
             staffId: 'staff-1',
             staffName: 'Customer Test',
             earliestStartUtc: slot.startUtc,
-            basePrice: 350,
+            basePrice: 350.15,
             depositAmount: 50,
             estimatedExtras: 'Long hair may cost more.',
-            addOns: [{ id: 'addon-1', name: 'Deep conditioning', price: 80 }],
+            addOns: [{ id: 'addon-1', name: 'Deep conditioning', price: 80.1 }],
           },
         ],
       });
@@ -69,11 +69,20 @@ describe('BookPage', () => {
     expect(page.selectedDate()).toBe(dateKey);
     expect(page.slotsForSelectedDate()).toEqual([slot]);
 
+    expect(page.baseEstimate()).toBe(350.15);
+    expect(page.estimatedTotal()).toBe(350.15);
+    expect(page.currentOption()?.depositAmount).toBe(50);
+    expect(page.currentOption()?.estimatedExtras).toContain('Long hair');
+    expect(page.cancellationPolicy()).toBe('Cancel at least 24 hours before.');
+    page.toggleAddOn('addon-1', true);
+    expect(page.selectedAddOns().map((item) => item.id)).toEqual(['addon-1']);
+    expect(page.estimatedTotal()).toBe(430.25);
+
     page.book(slot);
 
     const booking = http.expectOne(`${environment.apiUrl}/api/v1/bookings`);
     expect(booking.request.body.offeringId).toBe('offering-1');
-    expect(booking.request.body.addOnIds).toEqual([]);
+    expect(booking.request.body.addOnIds).toEqual(['addon-1']);
     expect(booking.request.body.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i);
     booking.flush({}, { status: 403, statusText: 'Forbidden' });
     expect(page.error()).toContain('account permissions');

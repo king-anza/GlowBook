@@ -1,4 +1,4 @@
-import { DatePipe, Location } from '@angular/common';
+import { CurrencyPipe, DatePipe, Location } from '@angular/common';
 import { HttpClient, HttpParams, type HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -46,6 +46,7 @@ interface BookingOptions {
   styleUrls: ['./book.page.scss'],
   imports: [
     DatePipe,
+    CurrencyPipe,
     ReactiveFormsModule,
     RouterLink,
     IonContent,
@@ -75,7 +76,7 @@ export class BookPage {
   readonly staffName = signal(this.route.snapshot.queryParamMap.get('professional') ?? 'Your professional');
   readonly businessName = this.route.snapshot.queryParamMap.get('business') ?? 'Selected studio';
   readonly durationMinutes = Number(this.route.snapshot.queryParamMap.get('duration')) || null;
-  readonly price = Number(this.route.snapshot.queryParamMap.get('price')) || null;
+  readonly price = this.listedPrice(this.route.snapshot.queryParamMap.get('price'));
   readonly viewerTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'your local time zone';
   readonly salonTimeZone = signal('Africa/Johannesburg');
   readonly cancellationPolicy = signal('Ask the studio about changes or cancellation before booking.');
@@ -123,18 +124,25 @@ export class BookPage {
   readonly submitting = signal(false);
   readonly options = signal<BookingOption[]>([]);
   readonly selectedAddOnIds = signal<string[]>([]);
-  readonly currentOption = computed(() => this.options().find((item) => item.offeringId === this.offeringId()) ?? null);
+  readonly currentOption = computed(() => this.options().find((item) =>
+    item.offeringId === this.offeringId() && item.staffId === this.staffId()) ?? null);
+  readonly baseEstimate = computed(() => this.currentOption()?.basePrice ?? this.price);
+  readonly selectedAddOns = computed(() =>
+    (this.currentOption()?.addOns ?? []).filter((item) => this.selectedAddOnIds().includes(item.id)));
+  readonly addOnEstimateCents = computed(() =>
+    this.selectedAddOns().reduce((sum, item) => sum + Math.round(item.price * 100), 0));
   readonly estimatedTotal = computed(() => {
-    const option = this.currentOption();
-    return option
-      ? (option.basePrice ?? this.price ?? 0) +
-          (option.addOns ?? [])
-            .filter((item) => this.selectedAddOnIds().includes(item.id))
-            .reduce((sum, item) => sum + item.price, 0)
-      : this.price;
+    const base = this.baseEstimate();
+    return base === null ? null : (Math.round(base * 100) + this.addOnEstimateCents()) / 100;
   });
   readonly waitlistMessage = signal<string | null>(null);
   readonly notesForm = this.fb.nonNullable.group({ notes: ['', Validators.maxLength(500)] });
+
+  private listedPrice(raw: string | null): number | null {
+    if (raw === null || raw.trim() === '') return null;
+    const amount = Number(raw);
+    return Number.isFinite(amount) && amount >= 0 ? amount : null;
+  }
 
   constructor() {
     this.analytics.record('BookingStarted');

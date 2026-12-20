@@ -136,38 +136,37 @@
             <dt>Duration</dt>
             <dd>{{ durationMinutes }} minutes</dd>
           </div>
-          }@if(price){
-          <div>
-            <dt>Base price</dt>
-            <dd>R{{ currentOption()?.basePrice ?? price }}</dd>
-          </div>
           }
         </dl>
-        @if (currentOption(); as quote) { @if (quote.addOns?.length) {
+        @if (currentOption()?.addOns?.length) {
         <fieldset class="booking-addons">
           <legend>Optional add-ons</legend>
-          @for (addOn of quote.addOns || []; track addOn.id) {
+          @for (addOn of currentOption()?.addOns ?? []; track addOn.id) {
           <ion-checkbox
             [checked]="selectedAddOnIds().includes(addOn.id)"
             (ionChange)="toggleAddOn(addOn.id, $event.detail.checked)"
           >
-            {{ addOn.name }} · R{{ addOn.price }}
+            {{ addOn.name }} · {{ addOn.price | currency: 'ZAR' : 'R' }}
           </ion-checkbox>
           }
         </fieldset>
         }
-        <div class="booking-price-clarity">
-          <p><strong>Estimated total: R{{ estimatedTotal() }}</strong></p>
-          @if (quote.estimatedExtras) {
-          <p>Possible extras: {{ quote.estimatedExtras }}</p>
+        <section class="booking-price-clarity" aria-label="Price breakdown">
+          <p>Service price: {{ baseEstimate() === null ? 'Not available' : (baseEstimate() | currency: 'ZAR' : 'R') }}</p>
+          @for (addOn of selectedAddOns(); track addOn.id) {
+          <p>Add-on: {{ addOn.name }} · {{ addOn.price | currency: 'ZAR' : 'R' }}</p>
+          } @empty {
+          <p>No optional add-ons selected.</p>
           }
-          <p>
-            Deposit terms: {{ quote.depositAmount ? 'R' + quote.depositAmount + ' indicated by the studio' : 'No deposit
-            indicated' }}. Glow does not collect payment.
-          </p>
-          <p>Cancellation terms: {{ cancellationPolicy() || 'Not provided.' }}</p>
-        </div>
-        } @if (selectedSlot(); as slot) {
+          <p>Possible extras: {{ currentOption()?.estimatedExtras || 'Not provided by the studio.' }}</p>
+          <p>Deposit terms: {{ currentOption()?.depositAmount == null ? 'Not provided by the studio' :
+            (currentOption()?.depositAmount | currency: 'ZAR' : 'R') + ' indicated by the studio' }}.</p>
+          <p>Cancellation terms: {{ cancellationPolicy() }}</p>
+          <p aria-live="polite"><strong>Estimated total:
+            {{ estimatedTotal() === null ? 'Not available' : (estimatedTotal() | currency: 'ZAR' : 'R') }}</strong></p>
+          <p>The total covers the service and selected add-ons. Any extras or deposit terms should be confirmed with the studio. Glow does not collect payment.</p>
+        </section>
+        @if (selectedSlot(); as slot) {
         <div class="selected-appointment">
           <p class="eyebrow">SELECTED TIME</p>
           <strong>{{ slot.startUtc | date: 'EEEE, d MMMM y' : salonTimeZone() }}</strong
