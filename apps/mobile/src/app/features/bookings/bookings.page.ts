@@ -1,9 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonInput, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
+
+import { finalize, Subscription, timeout, TimeoutError } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { NetworkStatusService } from '../../core/network/network-status.service';
@@ -93,6 +96,8 @@ type ReviewDimension = keyof ReviewBreakdown;
   ],
 })
 export class BookingsPage {
+  private readonly destroyRef = inject(DestroyRef);
+  private bookingRequest?: Subscription;
   private readonly http = inject(HttpClient);
   private readonly confirmation = inject(ConfirmationService);
   private readonly route = inject(ActivatedRoute);
@@ -227,22 +232,36 @@ export class BookingsPage {
     });
   }
   load(): void {
+    this.bookingRequest?.unsubscribe();
     this.loading.set(true);
     this.error.set(null);
-    this.http.get<Booking[]>(`${environment.apiUrl}/api/v1/bookings`).subscribe({
+    this.bookingRequest = this.http.get<(Omit<Booking, 'status'> & { status: string | number })[]>(
+      `${environment.apiUrl}/api/v1/bookings`,
+    ).pipe(
+      timeout({ first: 15_000 }),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.loading.set(false)),
+    ).subscribe({
       next: (items) => {
-        this.bookings.set(items);
-        this.loading.set(false);
+        if (!Array.isArray(items)) {
+          this.error.set('The booking service returned an unexpected response. Please try again.');
+          return;
+        }
+        const statuses = ['Pending', 'Confirmed', 'Rejected', 'Cancelled', 'Completed', 'NoShow'];
+        this.bookings.set(items.map((item) => ({
+          ...item,
+          status: typeof item.status === 'number' ? (statuses[item.status] ?? 'Unknown') : item.status,
+        })));
       },
-      error: (error: HttpErrorResponse) => {
-        const message =
-          error.status === 403
-            ? 'This account cannot access customer bookings. For studio appointments, open Studio bookings.'
-            : error.status === 401
-              ? 'Sign in again to view your bookings.'
-              : 'Your bookings could not be loaded. Please try again.';
-        this.error.set(message);
-        this.loading.set(false);
+      error: (error: HttpErrorResponse | TimeoutError) => {
+        if (error instanceof TimeoutError) {
+          this.error.set('Your bookings took too long to load. Please try again.');
+          return;
+        }
+        if (error.status === 401 || error.status === 403) this.bookings.set([]);
+        this.error.set(error.status === 403
+          ? 'This account cannot access customer bookings. For studio appointments, open Studio bookings.'
+          : error.status === 401 ? 'Sign in again to view your bookings.' : 'Your bookings could not be loaded. Please try again.');
       },
     });
     this.http.get<WaitlistEntry[]>(`${environment.apiUrl}/api/v1/bookings/waitlist`).subscribe({

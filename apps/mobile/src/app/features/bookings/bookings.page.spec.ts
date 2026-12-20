@@ -38,13 +38,14 @@ describe('BookingsPage', () => {
       timeZone: 'Africa/Johannesburg',
       cancellationPolicy: 'Cancel 24 hours ahead.',
     };
-    http.expectOne(`${environment.apiUrl}/api/v1/bookings`).flush([booking]);
+    http.expectOne(`${environment.apiUrl}/api/v1/bookings`).flush([{ ...booking, status: 1 }]);
     http.expectOne(`${environment.apiUrl}/api/v1/bookings/waitlist`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/reviews`).flush([]);
     http.expectOne(`${environment.apiUrl}/api/v1/bookings/surveys`).flush([]);
     expect(page.loading()).toBe(false);
 
-    await page.cancel(booking);
+    expect(page.bookings()[0].status).toBe('Confirmed');
+    await page.cancel(page.bookings()[0]);
 
     expect(confirmation.confirm).toHaveBeenCalledWith('Cancel this booking?', expect.any(String), 'Cancel booking');
 
@@ -57,6 +58,42 @@ describe('BookingsPage', () => {
     http.expectOne(`${environment.apiUrl}/api/v1/bookings/surveys`).flush([]);
     expect(page.bookings()).toEqual([]);
     http.verify();
+  });
+
+  it('rejects stale refresh responses and retries after a stalled booking request', async () => {
+    await TestBed.configureTestingModule({
+      imports: [BookingsPage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: ConfirmationService, useValue: { confirm: vi.fn() } }],
+    }).compileComponents();
+    vi.useFakeTimers();
+    try {
+      const http = TestBed.inject(HttpTestingController);
+      const page = TestBed.createComponent(BookingsPage).componentInstance;
+      const url = `${environment.apiUrl}/api/v1/bookings`;
+      const flushExtras = () => {
+        for (const path of ['/bookings/waitlist', '/reviews', '/bookings/surveys'])
+          http.expectOne(`${environment.apiUrl}/api/v1${path}`).flush([]);
+      };
+      const outdated = http.expectOne(url);
+      flushExtras();
+      page.load();
+      expect(outdated.cancelled).toBe(true);
+      const stalled = http.expectOne(url);
+      flushExtras();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(stalled.cancelled).toBe(true);
+      expect(page.loading()).toBe(false);
+      expect(page.error()).toContain('took too long');
+      page.load();
+      http.expectOne(url).flush([]);
+      flushExtras();
+      expect(page.loading()).toBe(false);
+      expect(page.error()).toBeNull();
+      http.verify();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('submits the assigned three-question post-booking survey', async () => {
