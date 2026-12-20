@@ -208,6 +208,8 @@ professional.MapPost("/business/submit", async Task<IResult> (ClaimsPrincipal us
         return Results.NoContent();
 
     var profile = await service.OnboardingAsync(ownerId, ct);
+    if (profile.ApprovalStatus is "Approved" or "Suspended")
+        return Results.Conflict(new { detail = "This studio cannot be submitted from its current review status." });
     if (profile.ApprovalStatus == "NotStarted")
         return Results.BadRequest(new { detail = "Save your studio draft before submitting it for review." });
 
@@ -377,10 +379,16 @@ safety.MapDelete("/blocks/businesses/{id:guid}", async (Guid id, ClaimsPrincipal
 var admin = app.MapGroup("/api/v1/admin").RequireAuthorization(policy => policy.RequireRole("Admin"));
 admin.MapGet("/businesses/pending", (IProfessionalService service, CancellationToken ct) => service.PendingAsync(ct));
 admin.MapGet("/businesses", (IProfessionalService service, CancellationToken ct) => service.ManagedAsync(ct));
-admin.MapPost("/businesses/{id:guid}/approve", async (Guid id, BusinessReviewRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.Approved, request.Reason, ct) ? Results.NoContent() : Results.NotFound());
-admin.MapPost("/businesses/{id:guid}/reject", async (Guid id, BusinessReviewRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.Rejected, request.Reason, ct) ? Results.NoContent() : Results.NotFound());
-admin.MapPost("/businesses/{id:guid}/suspend", async (Guid id, BusinessReviewRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.Suspended, request.Reason, ct) ? Results.NoContent() : Results.NotFound());
-admin.MapPost("/businesses/{id:guid}/reactivate", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.Approved, null, ct) ? Results.NoContent() : Results.NotFound());
+admin.MapPost("/businesses/{id:guid}/approve", async (Guid id, BusinessReviewRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => StudioReviewResponse(await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.PendingReview, BusinessApprovalStatus.Approved, request.Reason, ct)));
+admin.MapPost("/businesses/{id:guid}/reject", async (Guid id, BusinessReviewRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => StudioReviewResponse(await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.PendingReview, BusinessApprovalStatus.Rejected, request.Reason, ct)));
+admin.MapPost("/businesses/{id:guid}/suspend", async (Guid id, BusinessReviewRequest request, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => StudioReviewResponse(await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.Approved, BusinessApprovalStatus.Suspended, request.Reason, ct)));
+admin.MapPost("/businesses/{id:guid}/reactivate", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => StudioReviewResponse(await service.ReviewAsync(UserId(user), id, BusinessApprovalStatus.Suspended, BusinessApprovalStatus.Approved, null, ct)));
+static IResult StudioReviewResponse(BusinessReviewResult result) => result switch
+{
+    BusinessReviewResult.Success => Results.NoContent(),
+    BusinessReviewResult.NotFound => Results.NotFound(),
+    _ => Results.Conflict(new { detail = "The studio’s review status changed. Refresh the queue and try again." })
+};
 admin.MapPost("/businesses/{id:guid}/demo", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.SetDemoAsync(UserId(user), id, true, ct) ? Results.NoContent() : Results.NotFound());
 admin.MapPost("/businesses/{id:guid}/real", async (Guid id, ClaimsPrincipal user, IProfessionalService service, CancellationToken ct) => await service.SetDemoAsync(UserId(user), id, false, ct) ? Results.NoContent() : Results.NotFound());
 admin.MapPost("/demo-data/seed", async (ClaimsPrincipal user, GlowBookDbContext db, CancellationToken ct) =>

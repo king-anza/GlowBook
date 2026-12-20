@@ -63,6 +63,8 @@ public sealed record ProfessionalInsightsDto(
     decimal ChairUtilisationPercent,
     IReadOnlyCollection<ProfessionalInsightPointDto> Daily);
 
+public enum BusinessReviewResult { Success, NotFound, Conflict }
+
 public interface IProfessionalService
 {
     Task<BusinessDto?> GetAsync(Guid ownerId, CancellationToken ct);
@@ -75,7 +77,7 @@ public interface IProfessionalService
     Task<StaffDto?> UpdateStaffAsync(Guid ownerId, Guid staffId, StaffRequest request, CancellationToken ct);
     Task<IReadOnlyCollection<BusinessDto>> PendingAsync(CancellationToken ct);
     Task<IReadOnlyCollection<BusinessDto>> ManagedAsync(CancellationToken ct);
-    Task<bool> ReviewAsync(Guid actorId, Guid businessId, BusinessApprovalStatus status, string? reason, CancellationToken ct);
+    Task<BusinessReviewResult> ReviewAsync(Guid actorId, Guid businessId, BusinessApprovalStatus expectedStatus, BusinessApprovalStatus status, string? reason, CancellationToken ct);
     Task<bool> SetDemoAsync(Guid actorId, Guid businessId, bool isDemo, CancellationToken ct);
     Task<PortfolioImageDto?> UploadPortfolioImageAsync(Guid ownerId, PortfolioImageUploadRequest request, string contentType, CancellationToken ct);
     Task<PortfolioImageFileDto?> GetPortfolioImageFileAsync(Guid imageId, Guid? viewerId, bool isAdmin, CancellationToken ct);

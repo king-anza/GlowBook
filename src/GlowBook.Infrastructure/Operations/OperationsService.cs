@@ -101,7 +101,7 @@ internal sealed class OperationsService(GlowBookDbContext db) : IOperationsServi
             var business = await db.Businesses.SingleOrDefaultAsync(x => x.Id == item.SubjectId, ct);
             if (business is not null)
             {
-                business.ApprovalStatus = BusinessApprovalStatus.Suspended; business.ReviewReason = item.DecisionReason; business.UpdatedAtUtc = now;
+                business.ApprovalStatus = BusinessApprovalStatus.Suspended; business.ConcurrencyToken = Guid.NewGuid(); business.ReviewReason = item.DecisionReason; business.UpdatedAtUtc = now;
                 db.Notifications.Add(new Notification { Id = Guid.NewGuid(), RecipientUserId = business.OwnerUserId,
                     EventType = "AccountSuspended", SubjectType = "Business", SubjectId = business.Id,
                     Title = "Studio suspended", Message = $"Your studio was suspended. {item.DecisionReason}",
