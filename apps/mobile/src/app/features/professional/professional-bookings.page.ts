@@ -1,10 +1,14 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonHeader, IonTitle, IonToolbar } from '@ionic/angular';
 
+import { finalize, timeout, TimeoutError } from 'rxjs';
+
 import { environment } from '../../../environments/environment';
+import { AuthService } from '../../core/auth/auth.service';
 import { ConfirmationService } from '../../core/ui/confirmation.service';
 import { FeedbackBannerComponent } from '../../core/ui/feedback-banner.component';
 
@@ -28,6 +32,7 @@ const bookingStatuses = ['Pending', 'Confirmed', 'Rejected', 'Cancelled', 'Compl
   templateUrl: './professional-bookings.page.html',
   imports: [
     DatePipe,
+    RouterLink,
     IonHeader,
     IonToolbar,
     IonTitle,
@@ -38,6 +43,9 @@ const bookingStatuses = ['Pending', 'Confirmed', 'Rejected', 'Cancelled', 'Compl
   ],
 })
 export class ProfessionalBookingsPage {
+  private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly signedIn = this.auth.isAuthenticated;
   private readonly http = inject(HttpClient);
   private readonly confirmation = inject(ConfirmationService);
   private readonly route = inject(ActivatedRoute);
@@ -56,7 +64,7 @@ export class ProfessionalBookingsPage {
     this.entered = true;
   }
   async act(booking: Booking, action: string): Promise<void> {
-    if (this.busyId()) return;
+    if (!this.signedIn() || this.busyId()) return;
     if (['reject', 'cancel', 'no-show'].includes(action)) {
       const labels: Record<string, string> = {
         reject: 'Reject booking',
@@ -103,22 +111,38 @@ export class ProfessionalBookingsPage {
       });
   }
   load(): void {
+    if (!this.signedIn()) {
+      this.bookings.set([]);
+      this.error.set(null);
+      this.message.set(null);
+      return;
+    }
     if (this.loading()) return;
     this.loading.set(true);
     this.error.set(null);
-    this.http.get<BookingResponse[]>(`${environment.apiUrl}/api/v1/professional/bookings`).subscribe({
+    this.http.get<BookingResponse[]>(`${environment.apiUrl}/api/v1/professional/bookings`).pipe(
+      timeout({ first: 15_000 }),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.loading.set(false)),
+    ).subscribe({
       next: (items) => {
+        if (!this.signedIn()) return;
+        if (!Array.isArray(items)) {
+          this.error.set('The booking service returned an unexpected response. Please try again.');
+          return;
+        }
         this.bookings.set(
           items.map((item) => ({
             ...item,
             status: typeof item.status === 'number' ? (bookingStatuses[item.status] ?? 'Unknown') : item.status,
           })),
         );
-        this.loading.set(false);
       },
-      error: (error: HttpErrorResponse) => {
-        this.error.set(this.describeError(error));
-        this.loading.set(false);
+      error: (error: HttpErrorResponse | TimeoutError) => {
+        if (!this.signedIn()) return;
+        this.error.set(error instanceof TimeoutError
+          ? 'The booking service took too long to respond. Please try again.'
+          : this.describeError(error));
       },
     });
   }

@@ -9,6 +9,12 @@
       <h1>Client appointments</h1>
       <p>Respond quickly, keep statuses accurate and give every client a polished experience.</p>
     </section>
+    @if (!signedIn()) {
+    <section class="surface-card" aria-label="Studio sign-in">
+      <p>Sign in to view and manage studio bookings.</p>
+      <a routerLink="/auth">Sign in</a>
+    </section>
+    } @else {
     @if (error()) {
     <app-feedback-banner tone="error" [message]="error()!" actionLabel="Retry" (action)="load()" />
     } @if (loading()) {
@@ -69,6 +75,7 @@
     </section>
     @if (message()) {
     <p class="notice notice--success" role="status">{{ message() }}</p>
+    }
     }
   </main>
 </ion-content>

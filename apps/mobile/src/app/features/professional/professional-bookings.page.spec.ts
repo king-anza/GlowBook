@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { environment } from '../../../environments/environment';
+import { AuthService } from '../../core/auth/auth.service';
 import { ConfirmationService } from '../../core/ui/confirmation.service';
 
 import { ProfessionalBookingsPage } from './professional-bookings.page';
@@ -11,21 +12,57 @@ import { ProfessionalBookingsPage } from './professional-bookings.page';
 describe('ProfessionalBookingsPage', () => {
   const url = `${environment.apiUrl}/api/v1/professional/bookings`;
 
-  async function setup() {
+  async function setup(signedIn = true) {
     await TestBed.configureTestingModule({
       imports: [ProfessionalBookingsPage],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
+        { provide: AuthService, useValue: { isAuthenticated: () => signedIn } },
         { provide: ConfirmationService, useValue: { confirm: vi.fn() } },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(ProfessionalBookingsPage);
     const page = fixture.componentInstance;
     const http = TestBed.inject(HttpTestingController);
-    return { page, http };
+    return { fixture, page, http };
   }
+
+  it('does not request studio data before sign-in', async () => {
+    const { page, http } = await setup(false);
+    page.load();
+    http.expectNone(url);
+    expect(page.loading()).toBe(false);
+    expect(page.bookings()).toEqual([]);
+    http.verify();
+  });
+
+  it('ends the loading state on a stalled request and allows retry', async () => {
+    vi.useFakeTimers();
+    try {
+      const { page, http } = await setup();
+      const slow = http.expectOne(url);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(slow.cancelled).toBe(true);
+      expect(page.loading()).toBe(false);
+      expect(page.error()).toContain('took too long');
+      page.load();
+      http.expectOne(url).flush([]);
+      expect(page.error()).toBeNull();
+      http.verify();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects an unexpected response without leaving refresh disabled', async () => {
+    const { page, http } = await setup();
+    http.expectOne(url).flush({ unexpected: true });
+    expect(page.loading()).toBe(false);
+    expect(page.error()).toContain('unexpected response');
+    http.verify();
+  });
 
   it('loads appointments and normalizes numeric and string statuses', async () => {
     const { page, http } = await setup();
