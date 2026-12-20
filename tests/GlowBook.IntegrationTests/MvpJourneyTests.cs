@@ -13,6 +13,11 @@ using GlowBook.Application.Commercial;
 using GlowBook.Application.Discovery;
 using GlowBook.Domain.Bookings;
 using GlowBook.Domain.Operations;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using System.Collections.Concurrent;
 using GlowBook.Infrastructure.Identity;
 using GlowBook.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -29,8 +34,20 @@ public sealed class MvpJourneyTests
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GLOWBOOK_TEST_CONNECTION"))) return;
         await using var factory = new PostgreSqlApplicationFactory();
-        await ResetDatabaseAsync(factory.Services);
-        using var client = factory.CreateClient();
+        var reviewMail = new RecordingEmailClient();
+        using var reviewHost = factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Smtp:Host"] = "unused.example.test" }));
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IEmailClient>();
+                services.AddSingleton<IEmailClient>(reviewMail);
+            });
+        });
+        await ResetDatabaseAsync(reviewHost.Services);
+        using var client = reviewHost.CreateClient();
+        var reviewConfig = reviewHost.Services.GetRequiredService<IConfiguration>();
 
         const string password = "ValidPass!123";
         await RegisterAsync(client, "professional@example.test", password, "Professional", true);
@@ -41,7 +58,7 @@ public sealed class MvpJourneyTests
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, duplicate.StatusCode);
         Assert.DoesNotContain("already", duplicateBody, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("exists", duplicateBody, StringComparison.OrdinalIgnoreCase);
-        await ConfirmEmailsAndCreateAdminAsync(factory.Services, password);
+        await ConfirmEmailsAndCreateAdminAsync(reviewHost.Services, password);
 
         var professionalToken = await LoginAsync(client, "professional@example.test", password);
         var customerToken = await LoginAsync(client, "customer@example.test", password);
@@ -101,10 +118,65 @@ public sealed class MvpJourneyTests
         var calendar = await client.GetFromJsonAsync<ProfessionalCalendarDto>($"/api/v1/professional/calendar?from={localDate:yyyy-MM-dd}&to={localDate:yyyy-MM-dd}");
         Assert.Equal("Chair 1", Assert.Single(calendar!.Staff).WorkspaceName);
         Assert.Equal(120, Assert.Single(calendar.Days).ScheduledMinutes);
+        using (var scope = reviewHost.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GlowBookDbContext>();
+            reviewConfig["StudioReview:ReviewerUserId"] =
+                (await db.Users.SingleAsync(x => x.Email == "admin@example.test")).Id.ToString();
+        }
+
+        var submissions = await Task.WhenAll(
+            client.PostAsJsonAsync("/api/v1/professional/business/submit", new { }),
+            client.PostAsJsonAsync("/api/v1/professional/business/submit", new { }));
+        Assert.All(submissions, x => Assert.Equal(System.Net.HttpStatusCode.NoContent, x.StatusCode));
+
+        Authorize(client, intruderToken);
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden,
+            (await client.PostAsJsonAsync($"/api/v1/admin/businesses/{business.Id}/approve", new { })).StatusCode);
+        var unrelatedInbox = await client.GetFromJsonAsync<NotificationPage>("/api/v1/notifications");
+        Assert.DoesNotContain(unrelatedInbox!.Items, x => x.EventType.StartsWith("StudioReview"));
+
+        Authorize(client, adminToken);
+        var pending = await client.GetFromJsonAsync<BusinessDto[]>("/api/v1/admin/businesses/pending");
+        Assert.Contains(pending!, x => x.Id == business.Id);
+        var adminInbox = await client.GetFromJsonAsync<NotificationPage>("/api/v1/notifications");
+        Assert.Single(adminInbox!.Items, x => x.EventType == "StudioReviewAdminAlert");
+        using (var scope = reviewHost.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GlowBookDbContext>();
+            var receipt = await db.Notifications.SingleAsync(x => x.SubjectId == business.Id && x.EventType == "StudioReviewReceipt");
+            Assert.Equal(NotificationStatus.Sent, receipt.Status);
+            Assert.Equal(0, receipt.AttemptCount);
+        }
+
+        reviewConfig["StudioReview:EmailEnabled"] = "true";
+        await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/businesses/{business.Id}/reject", new { reason = "Private review note" }));
+        await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/businesses/{business.Id}/reject", new { reason = "Duplicate" }));
+        Assert.Equal(System.Net.HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync($"/api/v1/admin/businesses/{business.Id}/approve", new { })).StatusCode);
+        Authorize(client, professionalToken);
+        var rejected = await client.GetFromJsonAsync<BusinessDto>("/api/v1/professional/business");
+        Assert.Equal("Private review note", rejected!.ReviewReason);
         await SuccessAsync(client.PostAsJsonAsync("/api/v1/professional/business/submit", new { }));
+        var ownerReviewInbox = await client.GetFromJsonAsync<NotificationPage>("/api/v1/notifications");
+        Assert.Equal(2, ownerReviewInbox!.Items.Count(x => x.EventType == "StudioReviewReceipt"));
+        Assert.Single(ownerReviewInbox.Items, x => x.EventType == "StudioReviewRejected");
 
         Authorize(client, adminToken);
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/businesses/{business.Id}/approve", new { }));
+        Authorize(client, professionalToken);
+        Assert.Equal(System.Net.HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/v1/professional/business/submit", new { })).StatusCode);
+
+        var mailDeadline = DateTime.UtcNow.AddSeconds(25);
+        while (reviewMail.Messages.Count(x => x.Subject.StartsWith("Studio", StringComparison.Ordinal)) < 4
+            && DateTime.UtcNow < mailDeadline)
+            await Task.Delay(100);
+        Assert.Single(reviewMail.Messages, x => x.Recipient == "admin@example.test" && x.Subject == "Studio awaiting review");
+        Assert.Single(reviewMail.Messages, x => x.Recipient == "professional@example.test" && x.Subject == "Studio submitted for review");
+        Assert.Single(reviewMail.Messages, x => x.Recipient == "professional@example.test" && x.Subject == "Studio approved");
+        var rejectEmail = Assert.Single(reviewMail.Messages, x => x.Recipient == "professional@example.test" && x.Subject == "Studio review needs changes");
+        Assert.DoesNotContain("Private review note", rejectEmail.Body);
 
         client.DefaultRequestHeaders.Authorization = null;
         Assert.Equal(png, await client.GetByteArrayAsync(portfolioImage.ImageUrl));
@@ -462,4 +534,15 @@ public sealed class MvpJourneyTests
     private sealed record Slot(DateTime StartUtc, DateTime EndUtc);
     private sealed record PagedBusinesses(int TotalCount, IReadOnlyCollection<BusinessSummary> Items);
     private sealed record BusinessSummary(decimal AverageRating, int ReviewCount, bool IsFeatured, string? FeaturedLabel);
+
+    private sealed class RecordingEmailClient : IEmailClient
+    {
+        public ConcurrentQueue<(string Recipient, string Subject, string Body)> Messages { get; } = new();
+        public Task<bool> SendAsync(string destination, string subject, string body, CancellationToken ct)
+        {
+            Messages.Enqueue((destination, subject, body));
+            return Task.FromResult(true);
+        }
+    }
+
 }

@@ -6,10 +6,11 @@ using GlowBook.Domain.Bookings;
 using GlowBook.Infrastructure.Availability;
 using GlowBook.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace GlowBook.Infrastructure.Professionals;
 
-internal sealed class ProfessionalService(GlowBookDbContext db) : IProfessionalService
+internal sealed class ProfessionalService(GlowBookDbContext db, IConfiguration configuration) : IProfessionalService
 {
     public async Task<BusinessDto?> GetAsync(Guid ownerId, CancellationToken ct) => Map(await Query().SingleOrDefaultAsync(x => x.OwnerUserId == ownerId, ct));
 
@@ -149,7 +150,7 @@ internal sealed class ProfessionalService(GlowBookDbContext db) : IProfessionalS
     public async Task<BusinessDto> SaveAsync(Guid ownerId, string ownerName, BusinessRequest request, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({ownerId.ToString()}))", ct);
+        await LockStudioOwnerAsync(ownerId, ct);
         var business = await Query().SingleOrDefaultAsync(x => x.OwnerUserId == ownerId, ct);
         if (business is null)
         {
@@ -180,8 +181,13 @@ internal sealed class ProfessionalService(GlowBookDbContext db) : IProfessionalS
         if (business.ApprovalStatus is BusinessApprovalStatus.Approved or BusinessApprovalStatus.PendingReview)
         {
             var complete = HasBusinessDetails(business) && HasLocationDetails(location);
-            business.ApprovalStatus = complete ? BusinessApprovalStatus.PendingReview : BusinessApprovalStatus.Draft;
-            if (!complete) business.SubmittedAtUtc = null;
+            if (complete && business.ApprovalStatus == BusinessApprovalStatus.Approved)
+                await RecordSubmissionAsync(business, ownerId, DateTime.UtcNow, ct);
+            else if (!complete)
+            {
+                business.ApprovalStatus = BusinessApprovalStatus.Draft;
+                business.SubmittedAtUtc = null;
+            }
         }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -190,14 +196,57 @@ internal sealed class ProfessionalService(GlowBookDbContext db) : IProfessionalS
 
     public async Task<bool> SubmitAsync(Guid ownerId, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockStudioOwnerAsync(ownerId, ct);
+        var business = await Query().SingleOrDefaultAsync(x => x.OwnerUserId == ownerId, ct);
+        if (business is null) return false;
+        if (business.ApprovalStatus == BusinessApprovalStatus.PendingReview) return true;
+        if (business.ApprovalStatus is not (BusinessApprovalStatus.Draft or BusinessApprovalStatus.Rejected)) return false;
+
         var onboarding = await OnboardingAsync(ownerId, ct);
         if (!onboarding.AccountVerified || !onboarding.BusinessComplete || !onboarding.LocationComplete
             || !onboarding.PortfolioComplete || !onboarding.StaffComplete || !onboarding.ServicesComplete
-            || !onboarding.PricingComplete || !onboarding.AvailabilityComplete) return false;
-        var business = await Query().SingleOrDefaultAsync(x => x.OwnerUserId == ownerId, ct);
-        if (business is null || string.IsNullOrWhiteSpace(business.TradingName) || business.Locations.Count == 0) return false;
-        business.ApprovalStatus = BusinessApprovalStatus.PendingReview; business.SubmittedAtUtc = DateTime.UtcNow; business.ReviewReason = null;
-        db.AuditLogs.Add(Audit(ownerId, "BusinessSubmitted", business.Id, null)); await db.SaveChangesAsync(ct); return true;
+            || !onboarding.PricingComplete || !onboarding.AvailabilityComplete
+            || string.IsNullOrWhiteSpace(business.TradingName) || business.Locations.Count == 0) return false;
+
+        await RecordSubmissionAsync(business, ownerId, DateTime.UtcNow, ct);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    private async Task RecordSubmissionAsync(Business business, Guid ownerId, DateTime now, CancellationToken ct)
+    {
+        business.ApprovalStatus = BusinessApprovalStatus.PendingReview;
+        business.SubmittedAtUtc = now;
+        business.UpdatedAtUtc = now;
+        business.ConcurrencyToken = Guid.NewGuid();
+        business.ReviewReason = null;
+        db.AuditLogs.Add(Audit(ownerId, "BusinessSubmitted", business.Id, null));
+        AddReviewNotice(business, ownerId, "StudioReviewReceipt", "Studio submitted for review",
+            "Your studio is in the review queue. Open Glow to check its status.", "/professional/onboarding", now);
+        if (StudioReviewDelivery.ReviewerId(configuration) is Guid reviewerId && reviewerId != ownerId
+            && await StudioReviewDelivery.IsVerifiedAdminAsync(db, reviewerId, ct))
+        {
+            AddReviewNotice(business, reviewerId, StudioReviewDelivery.AdminEvent, "Studio awaiting review",
+                "A studio is ready for review. Sign in to the admin centre to review it.", "/admin", now);
+        }
+    }
+
+    private Task LockStudioOwnerAsync(Guid ownerId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({ownerId.ToString()}))", ct);
+
+    private void AddReviewNotice(Business business, Guid recipientId, string eventType, string title, string message, string action, DateTime now)
+    {
+        var emailEnabled = StudioReviewDelivery.EmailEnabled(configuration);
+        db.Notifications.Add(new Notification
+        {
+            Id = Guid.NewGuid(), RecipientUserId = recipientId, EventType = eventType, Title = title, Message = message,
+            ActionUrl = action, SubjectType = "Business", SubjectId = business.Id, CreatedAtUtc = now,
+            Status = emailEnabled ? NotificationStatus.Pending : NotificationStatus.Sent,
+            ProcessedAtUtc = emailEnabled ? null : now,
+            PushProcessedAtUtc = now
+        });
     }
 
     public async Task<StaffDto?> AddStaffAsync(Guid ownerId, StaffRequest request, CancellationToken ct)
@@ -227,7 +276,50 @@ internal sealed class ProfessionalService(GlowBookDbContext db) : IProfessionalS
 
     public async Task<IReadOnlyCollection<BusinessDto>> PendingAsync(CancellationToken ct) => (await Query().Where(x => x.ApprovalStatus == BusinessApprovalStatus.PendingReview).OrderBy(x => x.SubmittedAtUtc).Take(100).ToListAsync(ct)).Select(x => Map(x)!).ToArray();
     public async Task<IReadOnlyCollection<BusinessDto>> ManagedAsync(CancellationToken ct) => (await Query().OrderBy(x => x.TradingName).Take(200).ToListAsync(ct)).Select(x => Map(x)!).ToArray();
-    public async Task<bool> ReviewAsync(Guid actorId, Guid id, BusinessApprovalStatus status, string? reason, CancellationToken ct) { var b = await db.Businesses.FindAsync([id], ct); if (b is null) return false; b.ApprovalStatus = status; b.ReviewReason = status == BusinessApprovalStatus.Approved ? null : reason; b.ApprovedAtUtc = status == BusinessApprovalStatus.Approved ? DateTime.UtcNow : null; b.UpdatedAtUtc = DateTime.UtcNow; db.AuditLogs.Add(Audit(actorId, $"Business{status}", id, reason)); db.Notifications.Add(new Notification { Id = Guid.NewGuid(), RecipientUserId = b.OwnerUserId, EventType = $"Account{status}", Title = $"Studio {status.ToString().ToLowerInvariant()}", Message = status == BusinessApprovalStatus.Approved ? "Your studio was approved and can now appear in discovery." : $"Your studio review status changed to {status}.{(string.IsNullOrWhiteSpace(reason) ? string.Empty : $" {reason}")}", ActionUrl = "/professional/onboarding", SubjectType = "Business", SubjectId = b.Id, CreatedAtUtc = DateTime.UtcNow }); await db.SaveChangesAsync(ct); return true; }
+    public async Task<BusinessReviewResult> ReviewAsync(Guid actorId, Guid id, BusinessApprovalStatus expectedStatus,
+        BusinessApprovalStatus status, string? reason, CancellationToken ct)
+    {
+        var ownerId = await db.Businesses.Where(x => x.Id == id).Select(x => (Guid?)x.OwnerUserId).SingleOrDefaultAsync(ct);
+        if (ownerId is null) return BusinessReviewResult.NotFound;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockStudioOwnerAsync(ownerId.Value, ct);
+        var business = await db.Businesses.FindAsync([id], ct);
+        if (business is null) return BusinessReviewResult.NotFound;
+        if (business.ApprovalStatus == status) return BusinessReviewResult.Success;
+        if (business.ApprovalStatus != expectedStatus) return BusinessReviewResult.Conflict;
+        var now = DateTime.UtcNow;
+        business.ApprovalStatus = status;
+        business.ReviewReason = status == BusinessApprovalStatus.Approved ? null : reason;
+        business.ApprovedAtUtc = status == BusinessApprovalStatus.Approved ? now : null;
+        business.UpdatedAtUtc = now;
+        business.ConcurrencyToken = Guid.NewGuid();
+        db.AuditLogs.Add(Audit(actorId, $"Business{status}", id, reason));
+        if (expectedStatus == BusinessApprovalStatus.PendingReview)
+        {
+            var approved = status == BusinessApprovalStatus.Approved;
+            AddReviewNotice(business, business.OwnerUserId, approved ? "StudioReviewApproved" : "StudioReviewRejected",
+                approved ? "Studio approved" : "Studio review needs changes",
+                approved ? "Your studio was approved and can now appear in discovery."
+                    : "Open Glow to review the requested changes and submit the corrected studio.",
+                "/professional/onboarding", now);
+        }
+        else
+        {
+            db.Notifications.Add(new Notification
+            {
+                Id = Guid.NewGuid(), RecipientUserId = business.OwnerUserId, EventType = $"Account{status}",
+                Title = $"Studio {status.ToString().ToLowerInvariant()}",
+                Message = status == BusinessApprovalStatus.Approved
+                    ? "Your studio was reactivated and can now appear in discovery."
+                    : "Your studio was suspended. Sign in for details.",
+                ActionUrl = "/professional/onboarding", SubjectType = "Business", SubjectId = id, CreatedAtUtc = now
+            });
+        }
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return BusinessReviewResult.Success;
+    }
+
     public async Task<bool> SetDemoAsync(Guid actorId, Guid id, bool isDemo, CancellationToken ct) { var b = await db.Businesses.FindAsync([id], ct); if (b is null) return false; b.IsDemo = isDemo; b.UpdatedAtUtc = DateTime.UtcNow; db.AuditLogs.Add(Audit(actorId, isDemo ? "BusinessMarkedDemo" : "BusinessMarkedReal", id, null)); await db.SaveChangesAsync(ct); return true; }
     public Task<PortfolioImageDto?> AddPortfolioImageAsync(Guid ownerId, PortfolioImageRequest request, CancellationToken ct)
         => SavePortfolioImageAsync(ownerId, request, null, ct);
