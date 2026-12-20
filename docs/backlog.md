@@ -192,9 +192,9 @@ No GROW or VOICE implementation begins until UI-000 is complete. Do not merge or
 
 ## V2 — Glow by LunaMay interview and podcast research programme
 
-- [ ] **RESEARCH-001: Define the interview plan** — Identify customer, stylist, salon-owner and beauty-specialist participant groups across Gqeberha and later South Africa.
+- [x] **RESEARCH-001: Define the interview plan** — Identify customer, stylist, salon-owner and beauty-specialist participant groups across Gqeberha and later South Africa. See [private pilot plan](research-pilot.md).
 - [ ] **RESEARCH-002: Prepare consent and release forms** — Obtain explicit permission for recording, publication, quotation and optional use of names/images; provide an off-camera research option.
-- [ ] **RESEARCH-003: Create a standard discussion guide** — Cover beauty routines, discovery, trust, price transparency, availability, safety, communication, frustrations and desired Glow by LunaMay features.
+- [x] **RESEARCH-003: Create a standard discussion guide** — Cover beauty routines, discovery, trust, price transparency, availability, safety, communication, frustrations and desired Glow by LunaMay features. See [discussion guide](research-pilot.md#standard-facilitation-guide).
 - [ ] **RESEARCH-004: Run a private pilot** — Conduct 5–8 research interviews before publishing a public podcast and use them to improve the questions.
 - [ ] **RESEARCH-005: Launch “Glow Conversations”** — Record recurring customer/provider sessions focused on real beauty needs rather than promotional interviews only.
 - [ ] **RESEARCH-006: Produce structured research notes** — Tag recurring needs, direct quotes with consent, contradictions, segment differences and suggested opportunities.
