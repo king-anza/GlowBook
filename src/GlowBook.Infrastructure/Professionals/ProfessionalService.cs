@@ -236,7 +236,7 @@ internal sealed class ProfessionalService(GlowBookDbContext db, IConfiguration c
     private Task LockStudioOwnerAsync(Guid ownerId, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({ownerId.ToString()}))", ct);
 
-    private void AddReviewNotice(Business business, Guid recipientId, string eventType, string title, string message, string action, DateTime now)
+    private void AddReviewNotice(Business business, Guid recipientId, string eventType, string title, string message, string action, DateTime now, bool allowPush = false)
     {
         var emailEnabled = StudioReviewDelivery.EmailEnabled(configuration);
         db.Notifications.Add(new Notification
@@ -245,7 +245,7 @@ internal sealed class ProfessionalService(GlowBookDbContext db, IConfiguration c
             ActionUrl = action, SubjectType = "Business", SubjectId = business.Id, CreatedAtUtc = now,
             Status = emailEnabled ? NotificationStatus.Pending : NotificationStatus.Sent,
             ProcessedAtUtc = emailEnabled ? null : now,
-            PushProcessedAtUtc = now
+            PushProcessedAtUtc = allowPush ? null : now
         });
     }
 
@@ -287,6 +287,9 @@ internal sealed class ProfessionalService(GlowBookDbContext db, IConfiguration c
         if (business is null) return BusinessReviewResult.NotFound;
         if (business.ApprovalStatus == status) return BusinessReviewResult.Success;
         if (business.ApprovalStatus != expectedStatus) return BusinessReviewResult.Conflict;
+        if (status == BusinessApprovalStatus.Approved
+            && !await db.Users.AnyAsync(x => x.Id == business.OwnerUserId && x.EmailConfirmed && x.AccountStatus == "Active", ct))
+            return BusinessReviewResult.Conflict;
         var now = DateTime.UtcNow;
         business.ApprovalStatus = status;
         business.ReviewReason = status == BusinessApprovalStatus.Approved ? null : reason;
@@ -301,7 +304,7 @@ internal sealed class ProfessionalService(GlowBookDbContext db, IConfiguration c
                 approved ? "Studio approved" : "Studio review needs changes",
                 approved ? "Your studio was approved and can now appear in discovery."
                     : "Open Glow to review the requested changes and submit the corrected studio.",
-                "/professional/onboarding", now);
+                "/professional/onboarding", now, allowPush: true);
         }
         else
         {

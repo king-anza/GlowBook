@@ -58,7 +58,7 @@ internal sealed class AccountService(GlowBookDbContext db, UserManager<Applicati
         var notifications = await db.Notifications.Where(x => x.RecipientUserId == userId && x.Status == NotificationStatus.Pending).ToListAsync(ct); foreach (var notification in notifications) { notification.Status = NotificationStatus.Failed; notification.ProcessedAtUtc = DateTime.UtcNow; }
         await db.ProductFeedback.Where(x => x.ReporterUserId == userId).ExecuteUpdateAsync(x => x.SetProperty(item => item.ReporterUserId, (Guid?)null).SetProperty(item => item.IsAnonymous, true), ct);
         await db.ProductFeedbackVotes.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-        var business = await db.Businesses.SingleOrDefaultAsync(x => x.OwnerUserId == userId, ct); if (business is not null) { business.ApprovalStatus = BusinessApprovalStatus.Suspended; business.PublicEmail = null; business.PublicPhone = null; business.ReviewReason = "Owner account anonymised"; business.UpdatedAtUtc = DateTime.UtcNow; }
+        var business = await db.Businesses.SingleOrDefaultAsync(x => x.OwnerUserId == userId, ct); if (business is not null) { business.ApprovalStatus = BusinessApprovalStatus.Suspended; business.ConcurrencyToken = Guid.NewGuid(); business.PublicEmail = null; business.PublicPhone = null; business.ReviewReason = "Owner account anonymised"; business.UpdatedAtUtc = DateTime.UtcNow; }
         var result = await users.UpdateAsync(user); if (!result.Succeeded) return false;
         db.AuditLogs.Add(Audit(userId, "AccountAnonymised")); await db.SaveChangesAsync(ct); return true;
     }

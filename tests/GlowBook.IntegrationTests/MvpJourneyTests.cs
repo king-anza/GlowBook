@@ -163,6 +163,17 @@ public sealed class MvpJourneyTests
         Assert.Single(ownerReviewInbox.Items, x => x.EventType == "StudioReviewRejected");
 
         Authorize(client, adminToken);
+        using (var scope = reviewHost.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GlowBookDbContext>();
+            var owner = await db.Users.SingleAsync(x => x.Email == "professional@example.test");
+            owner.EmailConfirmed = false;
+            await db.SaveChangesAsync();
+            Assert.Equal(System.Net.HttpStatusCode.Conflict,
+                (await client.PostAsJsonAsync($"/api/v1/admin/businesses/{business.Id}/approve", new { })).StatusCode);
+            owner.EmailConfirmed = true;
+            await db.SaveChangesAsync();
+        }
         await SuccessAsync(client.PostAsJsonAsync($"/api/v1/admin/businesses/{business.Id}/approve", new { }));
         Authorize(client, professionalToken);
         Assert.Equal(System.Net.HttpStatusCode.Conflict,

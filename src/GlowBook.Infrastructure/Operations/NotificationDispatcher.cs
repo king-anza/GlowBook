@@ -73,6 +73,8 @@ internal sealed class NotificationDispatcher(IServiceScopeFactory scopes, IEmail
         var item = await db.Notifications.SingleOrDefaultAsync(
             x => x.Id == notificationId && x.Status == NotificationStatus.Pending && x.AttemptCount < 5, ct);
         if (item is null) return;
+        if (item.PushProcessedAtUtc is null && push.IsConfigured
+            && await db.PushDevices.AnyAsync(x => x.UserId == item.RecipientUserId && x.RevokedAtUtc == null, ct)) return;
 
         var activeEmail = StudioReviewDelivery.EmailEnabled(configuration)
             ? await db.Users.Where(x => x.Id == item.RecipientUserId && x.EmailConfirmed && x.AccountStatus == "Active")
@@ -81,7 +83,8 @@ internal sealed class NotificationDispatcher(IServiceScopeFactory scopes, IEmail
         var allowed = !string.IsNullOrWhiteSpace(activeEmail) && (item.EventType == StudioReviewDelivery.AdminEvent
             ? StudioReviewDelivery.ReviewerId(configuration) == item.RecipientUserId
                 && await StudioReviewDelivery.IsVerifiedAdminAsync(db, item.RecipientUserId, ct)
-            : await db.Businesses.AnyAsync(x => x.Id == item.SubjectId && x.OwnerUserId == item.RecipientUserId, ct)
+            : item.PushDeliveredAtUtc is null
+                && await db.Businesses.AnyAsync(x => x.Id == item.SubjectId && x.OwnerUserId == item.RecipientUserId, ct)
                 && await db.NotificationPreferences.AllAsync(x => x.UserId != item.RecipientUserId || x.EmailFallback, ct));
         if (!allowed)
             item.Status = NotificationStatus.Sent;
