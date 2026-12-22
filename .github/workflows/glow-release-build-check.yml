@@ -1,0 +1,33 @@
+name: GlowBook release build (no deploy)
+
+on:
+  push:
+    branches: [codex/glow-release-build-check]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      GLOWBOOK_API_URL: https://api.example.test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - name: Test the release configuration
+        run: node --test scripts/configure-production.test.mjs
+      - run: npm ci
+      - run: npm run build:cloudflare
+      - name: Verify Worker asset directory and generated origin
+        run: |
+          test -s www/index.html
+          grep -Fq 'https://api.example.test' src/environments/environment.prod.ts
